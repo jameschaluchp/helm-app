@@ -1,10 +1,14 @@
 package com.helm.app
 
 import android.content.Context
+import android.graphics.Matrix
 import android.graphics.Outline
+import android.graphics.SurfaceTexture
 import android.os.Build
 import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.view.TextureView
 import android.view.View
 import android.view.ViewOutlineProvider
 import androidx.compose.foundation.layout.Box
@@ -22,6 +26,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.webrtc.*
 import java.net.URI
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -299,6 +304,94 @@ internal fun VideoSourceHost(state: HelmState, viewModel: HelmViewModel, content
     }
 }
 
+// TextureView-backed WebRTC sink so rounded corners and Compose modal z-order clip cleanly.
+private class TextureVideoRenderer(context: Context) : TextureView(context), TextureView.SurfaceTextureListener, VideoSink {
+    private val eglRenderer = EglRenderer("HelmInsetVideo")
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var fitImage = false
+    private var frameAspect = 0f
+
+    init {
+        isOpaque = false
+        surfaceTextureListener = this
+    }
+
+    fun init(sharedContext: EglBase.Context) {
+        eglRenderer.init(sharedContext, EglBase.CONFIG_PLAIN, GlRectDrawer())
+        if (isAvailable && surfaceTexture != null) {
+            eglRenderer.createEglSurface(surfaceTexture)
+            applyLayout()
+        }
+    }
+
+    fun setFitImage(fit: Boolean) {
+        if (fitImage == fit) return
+        fitImage = fit
+        applyLayout()
+    }
+
+    fun setCornerRadiusPx(radiusPx: Float) {
+        if (radiusPx > 0f) {
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, v.width, v.height, radiusPx)
+                }
+            }
+            clipToOutline = true
+        } else {
+            clipToOutline = false
+        }
+    }
+
+    override fun onFrame(frame: VideoFrame) {
+        val aspect = if (frame.rotatedHeight > 0) frame.rotatedWidth.toFloat() / frame.rotatedHeight else 0f
+        if (aspect > 0f && kotlin.math.abs(aspect - frameAspect) > 0.01f) {
+            frameAspect = aspect
+            mainHandler.post { applyLayout() }
+        }
+        eglRenderer.onFrame(frame)
+    }
+
+    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+        eglRenderer.createEglSurface(surface)
+        applyLayout()
+    }
+
+    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+        applyLayout()
+    }
+
+    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+        val latch = CountDownLatch(1)
+        eglRenderer.releaseEglSurface { latch.countDown() }
+        latch.await(500, TimeUnit.MILLISECONDS)
+        return true
+    }
+
+    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
+
+    private fun applyLayout() {
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return
+        val viewAspect = w.toFloat() / h.toFloat()
+        if (!fitImage || frameAspect <= 0f) {
+            eglRenderer.setLayoutAspectRatio(viewAspect)
+            setTransform(Matrix())
+        } else {
+            eglRenderer.setLayoutAspectRatio(frameAspect)
+            val sx = if (frameAspect > viewAspect) 1f else frameAspect / viewAspect
+            val sy = if (frameAspect > viewAspect) viewAspect / frameAspect else 1f
+            setTransform(Matrix().apply { setScale(sx, sy, w / 2f, h / 2f) })
+        }
+    }
+
+    fun release() {
+        surfaceTextureListener = null
+        eglRenderer.release()
+    }
+}
+
 @Composable
 internal fun RemoteVideoSurface(
     receiver: CameraReceiver?,
@@ -310,38 +403,50 @@ internal fun RemoteVideoSurface(
     if (receiver == null) return
     val context = LocalContext.current
     val radiusPx = with(LocalDensity.current) { cornerRadiusDp.dp.toPx() }
-    val renderer = remember {
-        SurfaceViewRenderer(context).apply {
-            init(receiver.eglContext, null)
-            setZOrderMediaOverlay(inset)
-        }
-    }
     val track = receiver.track
-    DisposableEffect(track, renderer) {
-        track?.addSink(renderer)
-        onDispose { track?.removeSink(renderer) }
-    }
-    DisposableEffect(renderer) { onDispose { renderer.release() } }
-    Box(modifier) {
-        AndroidView(
-            factory = { renderer },
-            modifier = Modifier.matchParentSize(),
-            update = { view ->
-                view.setScalingType(
-                    if (fitImage) RendererCommon.ScalingType.SCALE_ASPECT_FIT
-                    else RendererCommon.ScalingType.SCALE_ASPECT_FILL
-                )
-                if (radiusPx > 0f) {
-                    view.outlineProvider = object : ViewOutlineProvider() {
-                        override fun getOutline(v: View, outline: Outline) {
-                            outline.setRoundRect(0, 0, v.width, v.height, radiusPx)
-                        }
-                    }
-                    view.clipToOutline = true
-                } else {
-                    view.clipToOutline = false
-                }
-            },
-        )
+
+    if (inset || cornerRadiusDp > 0f) {
+        val renderer = remember(receiver.eglContext) {
+            TextureVideoRenderer(context).apply { init(receiver.eglContext) }
+        }
+        DisposableEffect(track, renderer) {
+            track?.addSink(renderer)
+            onDispose { track?.removeSink(renderer) }
+        }
+        DisposableEffect(renderer) { onDispose { renderer.release() } }
+        Box(modifier) {
+            AndroidView(
+                factory = { renderer },
+                modifier = Modifier.matchParentSize(),
+                update = { view ->
+                    view.setFitImage(fitImage)
+                    view.setCornerRadiusPx(radiusPx)
+                },
+            )
+        }
+    } else {
+        val renderer = remember(receiver.eglContext) {
+            SurfaceViewRenderer(context).apply {
+                init(receiver.eglContext, null)
+                setZOrderMediaOverlay(false)
+            }
+        }
+        DisposableEffect(track, renderer) {
+            track?.addSink(renderer)
+            onDispose { track?.removeSink(renderer) }
+        }
+        DisposableEffect(renderer) { onDispose { renderer.release() } }
+        Box(modifier) {
+            AndroidView(
+                factory = { renderer },
+                modifier = Modifier.matchParentSize(),
+                update = { view ->
+                    view.setScalingType(
+                        if (fitImage) RendererCommon.ScalingType.SCALE_ASPECT_FIT
+                        else RendererCommon.ScalingType.SCALE_ASPECT_FILL
+                    )
+                },
+            )
+        }
     }
 }
