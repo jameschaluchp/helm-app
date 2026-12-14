@@ -273,13 +273,13 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             state = state,
             viewModel = viewModel,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 22.dp),
-            editShape = RoundedCornerShape(18.dp),
+            editShape = RoundedCornerShape(20.dp),
         ) {
-            val insetShape = RoundedCornerShape(18.dp)
+            val insetShape = RoundedCornerShape(20.dp)
             Box(
                 Modifier
-                    .width(320.dp)
-                    .height(168.dp)
+                    .width(424.dp)
+                    .height(238.dp)
                     .clip(insetShape)
                     .background(Color(0xFF0A141D))
                     .clickable(enabled = !state.layoutEditing) {
@@ -292,13 +292,13 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
                         receiver = insetReceiver,
                         inset = true,
                         fitImage = false,
-                        cornerRadiusDp = 18f,
+                        cornerRadiusDp = 20f,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
                 if (!insetStatus.live) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(insetStatus.phase, color = TextMuted, fontSize = 12.sp)
+                        Text(insetStatus.phase, color = TextMuted, fontSize = 13.sp)
                     }
                 }
                 // Crisp rounded rim drawn over the clipped surface
@@ -306,7 +306,7 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
                     Modifier
                         .matchParentSize()
                         .border(
-                            1.5.dp,
+                            1.6.dp,
                             Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.12f))),
                             insetShape,
                         )
@@ -314,14 +314,14 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
                 Box(
                     Modifier
                         .align(Alignment.TopStart)
-                        .padding(10.dp)
+                        .padding(12.dp)
                         .background(Color(0xA807121B), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
                         if (state.rearMain) "FRONT CAMERA" else "REAR CAMERA",
                         color = TextPrimary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp,
                     )
@@ -329,17 +329,17 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             }
         }
 
-        // 4. Top-right: Circular Map (Diagnostics lives inside Settings)
+        // 4. Top-right: Circular MapLibre Map (Diagnostics lives inside Settings)
         OverlayContainer(
             id = OverlayId.Map,
             state = state,
             viewModel = viewModel,
             modifier = Modifier.align(Alignment.TopEnd).padding(22.dp),
-            editShape = if (state.mapExpanded) RoundedCornerShape(22.dp) else CircleShape,
+            editShape = CircleShape,
         ) {
-            CircularMapWidget(
+            CircularMapPreview(
                 state = state,
-                onToggleExpand = { if (!state.layoutEditing) viewModel.toggleMapExpanded() },
+                onOpenExpanded = { if (!state.layoutEditing) viewModel.toggleMapExpanded() },
             )
         }
 
@@ -347,7 +347,7 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
         if (!state.layoutEditing) {
             state.statusBanner?.let { banner ->
                 GlassBox(
-                    Modifier.align(Alignment.TopCenter).padding(top = 200.dp),
+                    Modifier.align(Alignment.TopCenter).padding(top = 274.dp),
                     radiusDp = 12f,
                     opacity = 0.88f,
                 ) {
@@ -429,6 +429,11 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
                 onGlassChange = { v -> viewModel.updateHudPrefs { it.copy(glassOpacity = v) } },
                 onClose = { viewModel.setDiagnosticsFloating(false) },
             )
+        }
+
+        // 9b. Expanded interactive MapLibre modal
+        if (state.mapExpanded) {
+            ExpandedMapModal(state, viewModel)
         }
 
         // 10. Tabbed Settings / Preferences Sheet
@@ -684,50 +689,6 @@ private fun HoldToBrakeControl(braking: Boolean, enabled: Boolean, opacity: Floa
 }
 
 @Composable
-private fun CircularMapWidget(state: HelmState, onToggleExpand: () -> Unit) {
-    val size = if (state.mapExpanded) 290.dp else 168.dp
-    val shape = if (state.mapExpanded) RoundedCornerShape(22.dp) else CircleShape
-    Box(
-        Modifier
-            .size(size)
-            .clip(shape)
-            .background(Color(0xFF1A2D3C))
-            .border(1.8.dp, Color.White.copy(alpha = 0.35f), shape)
-            .clickable(onClick = onToggleExpand),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val cx = this.size.width / 2f
-            val cy = this.size.height / 2f
-            for (step in -4..4) {
-                drawLine(Color(0x22FFFFFF), Offset(0f, cy + step * 26f), Offset(this.size.width, cy + step * 26f))
-                drawLine(Color(0x22FFFFFF), Offset(cx + step * 26f, 0f), Offset(cx + step * 26f, this.size.height))
-            }
-            val rad = Math.toRadians((state.location?.bearingDeg ?: 0f).toDouble()).toFloat()
-            val tip = Offset(cx + sin(rad) * 18f, cy - cos(rad) * 18f)
-            val markerColor = if (state.location != null) Mint else TextMuted
-            drawCircle(markerColor.copy(alpha = 0.25f), radius = 16f, center = Offset(cx, cy))
-            drawCircle(markerColor, radius = 8f, center = Offset(cx, cy))
-            drawLine(markerColor, Offset(cx, cy), tip, strokeWidth = 4f, cap = StrokeCap.Round)
-        }
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 10.dp)
-                .background(Color(0xCC09121B), RoundedCornerShape(10.dp))
-                .padding(horizontal = 8.dp, vertical = 3.dp)
-        ) {
-            Text(
-                text = state.location?.badgeText ?: "NO GNSS",
-                color = if (state.location != null) Mint else TextMuted,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
-@Composable
 private fun DiagnosticsContent(state: HelmState) {
     val piLoadText = buildString {
         state.piCpuPct?.let { append(String.format(Locale.US, "%.0f%% CPU", it)) }
@@ -760,7 +721,7 @@ private fun DiagnosticsContent(state: HelmState) {
                 "CPU / Memory" to piLoadText,
                 "Temperature" to (state.temperatureC?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—"),
                 "Front decoder" to state.frontFeed.decoder,
-                "GNSS" to (state.location?.badgeText ?: "No fix"),
+                "GNSS" to (state.location?.badgeText ?: "${state.gnssLabel} (${state.gnssSatellites} sats)"),
             ),
         )
     }
@@ -993,6 +954,34 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                                 value = state.prefs.glassOpacity,
                                 onValueChange = { v -> viewModel.updateHudPrefs { it.copy(glassOpacity = v) } },
                                 valueRange = 0.25f..0.95f,
+                            )
+                        }
+                        HorizontalDivider(color = CardBorder)
+                        Text("Map layer", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MapLayer.entries.forEach { layer ->
+                                val active = state.prefs.mapLayer == layer
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (active) Mint.copy(alpha = 0.22f) else SubCardSurface)
+                                        .border(1.dp, if (active) Mint else CardBorder, RoundedCornerShape(10.dp))
+                                        .clickable { viewModel.updateHudPrefs { it.copy(mapLayer = layer) } }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(layer.label, color = if (active) Mint else TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                        if (state.prefs.mapLayer == MapLayer.Custom) {
+                            OutlinedTextField(
+                                value = state.prefs.customMapStyleUrl,
+                                onValueChange = { url -> viewModel.updateHudPrefs { it.copy(customMapStyleUrl = url) } },
+                                label = { Text("Custom HTTPS Map Style URL") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                         HorizontalDivider(color = CardBorder)

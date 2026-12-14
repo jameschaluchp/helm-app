@@ -217,6 +217,8 @@ class HelmViewModel : ViewModel() {
                 piCpuPct = if (obj.isNull("cpu_pct")) s.piCpuPct else obj.optDouble("cpu_pct"),
                 piMemUsedMb = if (obj.isNull("mem_used_mb")) s.piMemUsedMb else obj.optInt("mem_used_mb"),
                 piMemTotalMb = if (obj.isNull("mem_total_mb")) s.piMemTotalMb else obj.optInt("mem_total_mb"),
+                gnssLabel = if (obj.isNull("gnss_label")) s.gnssLabel else obj.optString("gnss_label", s.gnssLabel),
+                gnssSatellites = if (obj.isNull("gnss_satellites")) s.gnssSatellites else obj.optInt("gnss_satellites", s.gnssSatellites),
                 fault = obj.optString("fault", "none"),
             )
         }
@@ -254,6 +256,8 @@ class HelmViewModel : ViewModel() {
             fitImage = sp.getBoolean("fit_image", false),
             keepAwake = sp.getBoolean("keep_awake", true),
             haptics = sp.getBoolean("haptics", true),
+            mapLayer = MapLayer.fromKey(sp.getString("map_layer", MapLayer.Street.key)),
+            customMapStyleUrl = sp.getString("custom_map_style", "") ?: "",
             overlays = overlays,
         )
     }
@@ -266,6 +270,8 @@ class HelmViewModel : ViewModel() {
             .putBoolean("fit_image", p.fitImage)
             .putBoolean("keep_awake", p.keepAwake)
             .putBoolean("haptics", p.haptics)
+            .putString("map_layer", p.mapLayer.key)
+            .putString("custom_map_style", p.customMapStyleUrl)
         p.overlays.forEach { (id, item) ->
             ed.putFloat("ov_${id.key}_x", item.offsetX)
             ed.putFloat("ov_${id.key}_y", item.offsetY)

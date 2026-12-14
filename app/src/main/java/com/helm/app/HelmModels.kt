@@ -29,6 +29,17 @@ enum class OverlayId(val key: String, val title: String, val required: Boolean =
     SettingsBtn("settings_btn", "Settings button", required = true),
 }
 
+enum class MapLayer(val key: String, val label: String) {
+    Street("street", "Street"),
+    Satellite("satellite", "Satellite"),
+    Custom("custom", "Custom"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): MapLayer = entries.firstOrNull { it.key == key } ?: Street
+    }
+}
+
 data class HudPreferences(
     val glassOpacity: Float = 0.74f,
     val maxLinearMps: Float = 0.8f,
@@ -36,6 +47,8 @@ data class HudPreferences(
     val fitImage: Boolean = false,
     val keepAwake: Boolean = true,
     val haptics: Boolean = true,
+    val mapLayer: MapLayer = MapLayer.Street,
+    val customMapStyleUrl: String = "",
     val overlays: Map<OverlayId, OverlayItemConfig> = OverlayId.entries.associateWith { OverlayItemConfig() },
 ) {
     fun item(id: OverlayId): OverlayItemConfig = overlays[id] ?: OverlayItemConfig()
@@ -93,6 +106,8 @@ data class HelmState(
     val frontFeed: FeedStatus = FeedStatus(),
     val rearFeed: FeedStatus = FeedStatus(),
     val location: VehicleLocation? = null,
+    val gnssLabel: String = "No GNSS",
+    val gnssSatellites: Int = 0,
     val layoutEditing: Boolean = false,
     val selectedOverlay: OverlayId = OverlayId.RearInset,
     val diagnosticsFloating: Boolean = false,
@@ -139,19 +154,33 @@ object WireParsers {
     fun parseLocation(jsonText: String, nowMs: Long = System.currentTimeMillis()): VehicleLocation {
         val obj = JSONObject(jsonText)
         val ts = obj.getLong("timestamp_ms")
-        require(abs(nowMs - ts) <= 3000L) { "Stale GNSS timestamp" }
-        val lat = obj.getDouble("latitude")
-        val lon = obj.getDouble("longitude")
-        val acc = obj.getDouble("accuracy_m").toFloat()
+        require(abs(nowMs - ts) <= 5000L) { "Stale GNSS timestamp" }
+        val lat = if (obj.has("lat") && !obj.isNull("lat")) obj.getDouble("lat") else obj.getDouble("latitude")
+        val lon = if (obj.has("lon") && !obj.isNull("lon")) obj.getDouble("lon") else obj.getDouble("longitude")
+        val acc = when {
+            obj.has("accuracy_m") && !obj.isNull("accuracy_m") -> obj.getDouble("accuracy_m").toFloat()
+            obj.has("hdop") && !obj.isNull("hdop") -> obj.getDouble("hdop").toFloat()
+            else -> 1.5f
+        }
         require(lat in -90.0..90.0 && lon in -180.0..180.0 && acc >= 0f)
+        val fixType = when {
+            obj.has("fix_type") -> obj.optString("fix_type", "gnss")
+            obj.optInt("fix_quality", 0) == 4 -> "rtk_fixed"
+            obj.optInt("fix_quality", 0) == 5 -> "rtk_float"
+            else -> "gnss"
+        }
+        val bearing = when {
+            obj.has("heading_deg") && !obj.isNull("heading_deg") -> obj.optDouble("heading_deg", 0.0).toFloat()
+            else -> obj.optDouble("bearing_deg", 0.0).toFloat()
+        }
         val station = obj.optString("rtk_station", "").takeIf { !obj.isNull("rtk_station") && it.isNotBlank() }
         return VehicleLocation(
             latitude = lat,
             longitude = lon,
-            bearingDeg = obj.optDouble("bearing_deg", 0.0).toFloat(),
+            bearingDeg = bearing,
             accuracyM = acc,
             timestampMs = ts,
-            fixType = obj.optString("fix_type", "gnss"),
+            fixType = fixType,
             rtkStation = station,
         )
     }

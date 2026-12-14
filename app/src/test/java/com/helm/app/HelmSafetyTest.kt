@@ -73,4 +73,15 @@ class HelmSafetyTest {
             WireParsers.parseLocation(stale, nowMs = now)
         }
     }
+
+    @Test
+    fun locationParserHandlesHelmPiSchema() {
+        val now = 1_797_150_000_000L
+        val piPayload = """{"status":"fix","lat":0.0001,"lon":0.0002,"heading_deg":135.5,"fix_quality":4,"hdop":0.6,"timestamp_ms":$now}"""
+        val parsed = WireParsers.parseLocation(piPayload, nowMs = now + 200)
+        assertEquals(0.0001, parsed.latitude, 1e-6)
+        assertEquals(0.0002, parsed.longitude, 1e-6)
+        assertEquals("rtk_fixed", parsed.fixType)
+        assertEquals(135.5f, parsed.bearingDeg, 0.01f)
+    }
 }
