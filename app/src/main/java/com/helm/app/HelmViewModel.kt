@@ -19,6 +19,7 @@ class HelmViewModel : ViewModel() {
         private set
 
     private var prefsStore: SharedPreferences? = null
+    private var teleopJob: Job? = null
     private var locationJob: Job? = null
     private var pingCounter = 0
 
@@ -71,6 +72,7 @@ class HelmViewModel : ViewModel() {
             ?.putString("rear_whep", cfg.rearWhepUrl)
             ?.apply()
 
+        teleopJob?.cancel()
         locationJob?.cancel()
         teleop.disconnect()
 
@@ -95,7 +97,9 @@ class HelmViewModel : ViewModel() {
                 mutable.update { it.copy(statusBanner = err) }
                 return
             }
-            teleop.connect(cfg.baseUrl, bearerToken)
+            teleopJob = viewModelScope.launch {
+                teleop.connectLoop(cfg.baseUrl, bearerToken)
+            }
             locationJob = viewModelScope.launch {
                 teleop.pollLocationLoop(cfg.baseUrl, bearerToken) { loc ->
                     mutable.update { it.copy(location = loc) }
@@ -268,6 +272,8 @@ class HelmViewModel : ViewModel() {
     }
 
     override fun onCleared() {
+        teleopJob?.cancel()
+        locationJob?.cancel()
         teleop.sendCmd(0f, 0f, hold = false, brake = true)
         teleop.disconnect()
         super.onCleared()

@@ -1,6 +1,7 @@
 package com.helm.app
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -28,39 +29,53 @@ class TeleopClient(
     private val wsRef = AtomicReference<WebSocket?>(null)
     private val seq = AtomicInteger(0)
 
-    fun connect(baseUrl: String, token: String) {
-        disconnect()
-        val reqBuilder = Request.Builder().url(EndpointValidator.toWebSocketUrl(baseUrl))
-        if (token.isNotBlank()) reqBuilder.header("Authorization", "Bearer $token")
-        val ws = client.newWebSocket(reqBuilder.build(), object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                onConnectionChanged(true, null)
-            }
+    suspend fun connectLoop(baseUrl: String, token: String) {
+        val wsUrl = EndpointValidator.toWebSocketUrl(baseUrl)
+        while (currentCoroutineContext().isActive) {
+            val closed = CompletableDeferred<Unit>()
+            val reqBuilder = Request.Builder().url(wsUrl)
+            if (token.isNotBlank()) reqBuilder.header("Authorization", "Bearer $token")
+            val ws = client.newWebSocket(reqBuilder.build(), object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    onConnectionChanged(true, null)
+                }
 
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                runCatching {
-                    val obj = JSONObject(text)
-                    when (obj.optString("type")) {
-                        "state" -> onState(obj)
-                        "pong" -> {
-                            val sent = obj.optLong("ts_ms", 0L)
-                            if (sent > 0L) onRttMs((System.currentTimeMillis() - sent).coerceAtLeast(0L).toInt())
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    runCatching {
+                        val obj = JSONObject(text)
+                        when (obj.optString("type")) {
+                            "state" -> onState(obj)
+                            "pong" -> {
+                                val sent = obj.optLong("ts_ms", 0L)
+                                if (sent > 0L) onRttMs((System.currentTimeMillis() - sent).coerceAtLeast(0L).toInt())
+                            }
                         }
                     }
                 }
-            }
 
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                wsRef.compareAndSet(webSocket, null)
-                onConnectionChanged(false, reason.ifBlank { "Closed" })
-            }
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    wsRef.compareAndSet(webSocket, null)
+                    onConnectionChanged(false, "Reconnecting...")
+                    closed.complete(Unit)
+                }
 
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                wsRef.compareAndSet(webSocket, null)
-                onConnectionChanged(false, t.message ?: "Link failure")
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    wsRef.compareAndSet(webSocket, null)
+                    val msg = if (response?.code == 401) "Access denied — check token" else "Reconnecting..."
+                    onConnectionChanged(false, msg)
+                    closed.complete(Unit)
+                }
+            })
+            wsRef.set(ws)
+            try {
+                closed.await()
+            } catch (cancel: CancellationException) {
+                wsRef.compareAndSet(ws, null)
+                ws.close(1000, "Operator disconnect")
+                throw cancel
             }
-        })
-        wsRef.set(ws)
+            delay(2000)
+        }
     }
 
     fun sendPing() = sendJson(JSONObject().put("type", "ping").put("ts_ms", System.currentTimeMillis()))

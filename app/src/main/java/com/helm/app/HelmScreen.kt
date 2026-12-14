@@ -827,9 +827,14 @@ private fun DiagnosticsContent(
                     )
                 } else {
                     state.motorLog.takeLast(5).forEach { line ->
+                        val lineColor = when {
+                            line.contains("E-STOP") || line.contains("Error") || line.contains("No reply") -> Amber
+                            line.contains("Forward") || line.contains("Reverse") || line.contains("Turn") || line.contains("Fwd ") -> Mint
+                            else -> TextPrimary.copy(alpha = 0.85f)
+                        }
                         Text(
                             line,
-                            color = if (line.contains("M ")) Mint else TextPrimary.copy(alpha = 0.85f),
+                            color = lineColor,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
