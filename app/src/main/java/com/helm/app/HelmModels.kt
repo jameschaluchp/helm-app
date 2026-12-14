@@ -4,22 +4,18 @@ import org.json.JSONObject
 import java.net.URI
 import kotlin.math.abs
 
-enum class DriveMode(val label: String) {
-    OfflineDemo("Offline Demo"),
-    LiveVehicle("Live Vehicle"),
-}
-
 data class ConnectionConfig(
-    val mode: DriveMode = DriveMode.OfflineDemo,
-    val baseUrl: String = "https://192.0.2.10:8891",
-    val frontWhepUrl: String = "https://192.0.2.10:8889/front/whep",
-    val rearWhepUrl: String = "https://192.0.2.10:8889/rear/whep",
+    val baseUrl: String = "",
+    val frontWhepUrl: String = "",
+    val rearWhepUrl: String = "",
     val maxLinearMps: Float = 0.8f,
     val maxAngularRps: Float = 1.2f,
-)
+) {
+    val hasEndpoints: Boolean get() = baseUrl.isNotBlank() || frontWhepUrl.isNotBlank() || rearWhepUrl.isNotBlank()
+}
 
 data class FeedStatus(
-    val phase: String = "Offline",
+    val phase: String = "Not configured",
     val fps: Int = 0,
     val width: Int = 0,
     val height: Int = 0,
@@ -51,7 +47,7 @@ data class HelmState(
     val connected: Boolean = false,
     val foreground: Boolean = true,
     val rearMain: Boolean = false,
-    val watchdogOk: Boolean = true,
+    val watchdogOk: Boolean = false,
     val braking: Boolean = false,
     val hold: Boolean = false,
     val joyX: Float = 0f,
@@ -63,22 +59,15 @@ data class HelmState(
     val temperatureC: Double? = null,
     val linkRttMs: Int? = null,
     val fault: String = "none",
-    val frontFeed: FeedStatus = FeedStatus("Simulated"),
-    val rearFeed: FeedStatus = FeedStatus("Simulated"),
+    val frontFeed: FeedStatus = FeedStatus(),
+    val rearFeed: FeedStatus = FeedStatus(),
     val location: VehicleLocation? = null,
-    val simX: Float = 0f,
-    val simY: Float = 0f,
-    val simYaw: Float = 0f,
     val diagnosticsOpen: Boolean = false,
     val settingsOpen: Boolean = false,
     val mapExpanded: Boolean = false,
     val statusBanner: String? = null,
 ) {
-    val canDrive: Boolean
-        get() {
-            if (!foreground || braking) return false
-            return config.mode == DriveMode.OfflineDemo || connected
-        }
+    val canDrive: Boolean get() = foreground && connected && !braking
 }
 
 object EndpointValidator {

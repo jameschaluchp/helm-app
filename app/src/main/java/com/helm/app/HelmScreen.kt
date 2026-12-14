@@ -19,9 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -64,12 +62,18 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
     val cameras = LocalCameras.current
     val mainReceiver = if (state.rearMain) cameras.rear else cameras.front
     val insetReceiver = if (state.rearMain) cameras.front else cameras.rear
+    val mainStatus = if (state.rearMain) state.rearFeed else state.frontFeed
+    val insetStatus = if (state.rearMain) state.frontFeed else state.rearFeed
 
     Box(Modifier.fillMaxSize().background(Ink)) {
-        if (state.config.mode == DriveMode.LiveVehicle && mainReceiver != null) {
+        // Primary live camera surface
+        if (mainReceiver != null) {
             RemoteVideoSurface(mainReceiver, inset = false, modifier = Modifier.fillMaxSize())
-        } else {
-            SyntheticHorizonCanvas(state, rear = state.rearMain, modifier = Modifier.fillMaxSize())
+        }
+        if (!mainStatus.live) {
+            Box(Modifier.fillMaxSize().background(Color(0xFF0D1720)), contentAlignment = Alignment.Center) {
+                Text(mainStatus.phase, color = TextMuted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
 
         Column(
@@ -105,10 +109,13 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
                 .border(1.5.dp, GlassRim, RoundedCornerShape(16.dp))
                 .clickable { viewModel.swapCameras() }
         ) {
-            if (state.config.mode == DriveMode.LiveVehicle && insetReceiver != null) {
+            if (insetReceiver != null) {
                 RemoteVideoSurface(insetReceiver, inset = true, modifier = Modifier.fillMaxSize())
-            } else {
-                SyntheticHorizonCanvas(state, rear = !state.rearMain, modifier = Modifier.fillMaxSize())
+            }
+            if (!insetStatus.live) {
+                Box(Modifier.fillMaxSize().background(Color(0xCC0D1720)), contentAlignment = Alignment.Center) {
+                    Text(insetStatus.phase, color = TextMuted, fontSize = 11.sp)
+                }
             }
             Text(
                 text = if (state.rearMain) "FRONT · TAP TO SWAP" else "REAR · TAP TO SWAP",
@@ -322,13 +329,14 @@ private fun VehicleMapWidget(state: HelmState, modifier: Modifier = Modifier, on
                 drawLine(Color(0x22FFFFFF), Offset(0f, cy + step * 28f), Offset(this.size.width, cy + step * 28f))
                 drawLine(Color(0x22FFFFFF), Offset(cx + step * 28f, 0f), Offset(cx + step * 28f, this.size.height))
             }
-            val tip = Offset(cx + cos(state.simYaw) * 16f, cy - sin(state.simYaw) * 16f)
-            drawCircle(Mint, radius = 8f, center = Offset(cx, cy))
-            drawLine(Mint, Offset(cx, cy), tip, strokeWidth = 4f)
+            val rad = Math.toRadians((state.location?.bearingDeg ?: 0f).toDouble()).toFloat()
+            val tip = Offset(cx + sin(rad) * 16f, cy - cos(rad) * 16f)
+            drawCircle(if (state.location != null) Mint else TextMuted, radius = 8f, center = Offset(cx, cy))
+            drawLine(if (state.location != null) Mint else TextMuted, Offset(cx, cy), tip, strokeWidth = 4f)
         }
         Text(
-            text = state.location?.badgeText ?: if (state.config.mode == DriveMode.OfflineDemo) "DEMO POS" else "NO GNSS",
-            color = Mint,
+            text = state.location?.badgeText ?: "NO GNSS",
+            color = if (state.location != null) Mint else TextMuted,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier
@@ -366,8 +374,7 @@ private fun FloatingDiagnosticsPanel(state: HelmState, onClose: () -> Unit) {
             Text("✕", color = TextMuted, fontSize = 16.sp, modifier = Modifier.clickable(onClick = onClose).padding(4.dp))
         }
         HorizontalDivider(color = GlassRim)
-        DiagRow("Mode", state.config.mode.label)
-        DiagRow("Link", if (state.config.mode == DriveMode.OfflineDemo) "Local" else if (state.connected) "Connected" else "Disconnected")
+        DiagRow("Link", if (state.connected) "Connected" else "Disconnected")
         DiagRow("Front video", "${state.frontFeed.phase} · ${state.frontFeed.fps} fps · ${state.frontFeed.kbps} kbps")
         DiagRow("Rear video", "${state.rearFeed.phase} · ${state.rearFeed.fps} fps · ${state.rearFeed.kbps} kbps")
         DiagRow("Watchdog", if (state.watchdogOk) "OK" else "Stopped")
@@ -386,7 +393,6 @@ private fun DiagRow(label: String, value: String) {
 
 @Composable
 private fun SettingsDialog(state: HelmState, viewModel: HelmViewModel) {
-    var mode by remember(state.config) { mutableStateOf(state.config.mode) }
     var baseUrl by remember(state.config) { mutableStateOf(state.config.baseUrl) }
     var front by remember(state.config) { mutableStateOf(state.config.frontWhepUrl) }
     var rear by remember(state.config) { mutableStateOf(state.config.rearWhepUrl) }
@@ -408,11 +414,6 @@ private fun SettingsDialog(state: HelmState, viewModel: HelmViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Connection Settings", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DriveMode.entries.forEach { m ->
-                    FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.label) })
-                }
-            }
             OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("Vehicle HTTPS Base URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(front, { front = it }, label = { Text("Front WHEP URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(rear, { rear = it }, label = { Text("Rear WHEP URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -422,7 +423,7 @@ private fun SettingsDialog(state: HelmState, viewModel: HelmViewModel) {
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = {
                     viewModel.applyConfig(
-                        state.config.copy(mode = mode, baseUrl = baseUrl.trim(), frontWhepUrl = front.trim(), rearWhepUrl = rear.trim()),
+                        state.config.copy(baseUrl = baseUrl.trim(), frontWhepUrl = front.trim(), rearWhepUrl = rear.trim()),
                         token,
                     )
                     viewModel.setSettingsOpen(false)
@@ -431,30 +432,5 @@ private fun SettingsDialog(state: HelmState, viewModel: HelmViewModel) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SyntheticHorizonCanvas(state: HelmState, rear: Boolean, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val horizonY = size.height * 0.48f
-        drawRect(
-            brush = Brush.verticalGradient(listOf(Color(0xFF1B3042), Color(0xFF395566))),
-            size = androidx.compose.ui.geometry.Size(size.width, horizonY),
-        )
-        drawRect(
-            brush = Brush.verticalGradient(listOf(Color(0xFF1A2B26), Color(0xFF0E1815))),
-            topLeft = Offset(0f, horizonY),
-            size = androidx.compose.ui.geometry.Size(size.width, size.height - horizonY),
-        )
-        val steerShift = (-state.joyX) * 60f * if (rear) -1f else 1f
-        val road = Path().apply {
-            moveTo(size.width * 0.38f + steerShift, horizonY)
-            lineTo(size.width * 0.62f + steerShift, horizonY)
-            lineTo(size.width * 0.85f, size.height)
-            lineTo(size.width * 0.15f, size.height)
-            close()
-        }
-        drawPath(road, Color(0xFF28363E))
     }
 }

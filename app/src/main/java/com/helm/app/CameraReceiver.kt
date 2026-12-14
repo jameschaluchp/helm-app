@@ -269,7 +269,8 @@ internal val LocalCameras = staticCompositionLocalOf { CameraPair(null, null) }
 @Composable
 internal fun VideoSourceHost(state: HelmState, viewModel: HelmViewModel, content: @Composable () -> Unit) {
     val context = LocalContext.current
-    if (state.config.mode == DriveMode.LiveVehicle && state.foreground) {
+    val hasStreams = state.config.frontWhepUrl.isNotBlank() || state.config.rearWhepUrl.isNotBlank()
+    if (hasStreams && state.foreground) {
         val sharedEgl = remember(state.config) { EglBase.create() }
         val front = remember(sharedEgl) { CameraReceiver(context, sharedEgl.eglBaseContext) }
         val rear = remember(sharedEgl) { CameraReceiver(context, sharedEgl.eglBaseContext) }

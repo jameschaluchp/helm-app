@@ -6,9 +6,11 @@ import org.junit.Test
 class HelmSafetyTest {
 
     @Test
-    fun bootsDirectlyIntoDrivingHudWithBrakePriority() {
+    fun cannotDriveWhenDisconnectedAndBrakeOverridesHold() {
         val vm = HelmViewModel()
-        assertEquals(DriveMode.OfflineDemo, vm.state.value.config.mode)
+        assertFalse(vm.state.value.canDrive)
+
+        vm.setConnectedForTest(true)
         assertTrue(vm.state.value.canDrive)
 
         vm.updateJoystick(0.3f, -0.7f, held = true)
@@ -23,6 +25,7 @@ class HelmSafetyTest {
     @Test
     fun backgroundingClearsJoystickHold() {
         val vm = HelmViewModel()
+        vm.setConnectedForTest(true)
         vm.updateJoystick(0.2f, -0.5f, held = true)
         vm.setForeground(false)
         assertFalse(vm.state.value.canDrive)

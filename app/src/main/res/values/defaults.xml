@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="default_base_url" translatable="false"></string>
+    <string name="default_front_whep" translatable="false"></string>
+    <string name="default_rear_whep" translatable="false"></string>
+    <string name="default_session_token" translatable="false"></string>
+</resources>

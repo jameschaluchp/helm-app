@@ -10,8 +10,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import kotlin.math.cos
-import kotlin.math.sin
 
 class HelmViewModel : ViewModel() {
     private val mutable = MutableStateFlow(HelmState())
@@ -41,30 +39,30 @@ class HelmViewModel : ViewModel() {
     init {
         viewModelScope.launch {
             while (true) {
-                delay(50) // 20 Hz dead-man command / local demo tick
+                delay(50) // 20 Hz dead-man command loop when connected
                 tick20Hz()
             }
         }
     }
 
-    fun attachPreferences(sp: SharedPreferences) {
+    fun attachPreferences(
+        sp: SharedPreferences,
+        defaults: ConnectionConfig = ConnectionConfig(),
+        defaultToken: String = "",
+    ) {
         if (prefs != null) return
         prefs = sp
-        val modeName = sp.getString("mode", DriveMode.OfflineDemo.name) ?: DriveMode.OfflineDemo.name
-        val mode = runCatching { DriveMode.valueOf(modeName) }.getOrDefault(DriveMode.OfflineDemo)
         val cfg = ConnectionConfig(
-            mode = mode,
-            baseUrl = sp.getString("base_url", "https://192.0.2.10:8891") ?: "https://192.0.2.10:8891",
-            frontWhepUrl = sp.getString("front_whep", "https://192.0.2.10:8889/front/whep") ?: "https://192.0.2.10:8889/front/whep",
-            rearWhepUrl = sp.getString("rear_whep", "https://192.0.2.10:8889/rear/whep") ?: "https://192.0.2.10:8889/rear/whep",
+            baseUrl = sp.getString("base_url", null)?.takeIf { it.isNotBlank() } ?: defaults.baseUrl,
+            frontWhepUrl = sp.getString("front_whep", null)?.takeIf { it.isNotBlank() } ?: defaults.frontWhepUrl,
+            rearWhepUrl = sp.getString("rear_whep", null)?.takeIf { it.isNotBlank() } ?: defaults.rearWhepUrl,
         )
-        applyConfig(cfg, "")
+        applyConfig(cfg, defaultToken)
     }
 
     fun applyConfig(cfg: ConnectionConfig, token: String) {
         bearerToken = token.trim()
         prefs?.edit()
-            ?.putString("mode", cfg.mode.name)
             ?.putString("base_url", cfg.baseUrl)
             ?.putString("front_whep", cfg.frontWhepUrl)
             ?.putString("rear_whep", cfg.rearWhepUrl)
@@ -82,13 +80,13 @@ class HelmViewModel : ViewModel() {
                 joyY = 0f,
                 linearMps = 0f,
                 angularRps = 0f,
-                frontFeed = if (cfg.mode == DriveMode.OfflineDemo) FeedStatus("Simulated") else FeedStatus("Connecting"),
-                rearFeed = if (cfg.mode == DriveMode.OfflineDemo) FeedStatus("Simulated") else FeedStatus("Connecting"),
-                statusBanner = null,
+                frontFeed = if (cfg.frontWhepUrl.isBlank()) FeedStatus("Not configured") else FeedStatus("Connecting"),
+                rearFeed = if (cfg.rearWhepUrl.isBlank()) FeedStatus("Not configured") else FeedStatus("Connecting"),
+                statusBanner = if (!cfg.hasEndpoints) "Open Settings to configure vehicle URLs." else null,
             )
         }
 
-        if (cfg.mode == DriveMode.LiveVehicle) {
+        if (cfg.baseUrl.isNotBlank()) {
             val err = EndpointValidator.validateHttps(cfg.baseUrl)
             if (err != null) {
                 mutable.update { it.copy(statusBanner = err) }
@@ -108,7 +106,7 @@ class HelmViewModel : ViewModel() {
             if (active) it.copy(foreground = true)
             else it.copy(foreground = false, hold = false, joyX = 0f, joyY = 0f, linearMps = 0f, angularRps = 0f)
         }
-        if (!active && state.value.config.mode == DriveMode.LiveVehicle) {
+        if (!active && state.value.connected) {
             teleop.sendCmd(0f, 0f, hold = false, brake = true)
         }
     }
@@ -141,6 +139,10 @@ class HelmViewModel : ViewModel() {
         mutable.update { s -> if (rear) s.copy(rearFeed = status) else s.copy(frontFeed = status) }
     }
 
+    internal fun setConnectedForTest(connected: Boolean) {
+        mutable.update { it.copy(connected = connected) }
+    }
+
     private fun handleVehicleState(obj: JSONObject) {
         mutable.update { s ->
             s.copy(
@@ -157,30 +159,12 @@ class HelmViewModel : ViewModel() {
 
     private fun tick20Hz() {
         val s = state.value
+        if (!s.connected) return
         val targetLinear = if (s.canDrive && s.hold) (-s.joyY) * s.config.maxLinearMps else 0f
         val targetAngular = if (s.canDrive && s.hold) (-s.joyX) * s.config.maxAngularRps else 0f
-
-        if (s.config.mode == DriveMode.OfflineDemo) {
-            if (targetLinear == 0f && targetAngular == 0f && s.linearMps == 0f && s.angularRps == 0f && s.linkRttMs == 0) {
-                return
-            }
-            val dt = 0.05f
-            val nextYaw = s.simYaw + targetAngular * dt
-            mutable.update {
-                it.copy(
-                    linearMps = targetLinear,
-                    angularRps = targetAngular,
-                    simX = s.simX + targetLinear * cos(nextYaw) * dt,
-                    simY = s.simY + targetLinear * sin(nextYaw) * dt,
-                    simYaw = nextYaw,
-                    linkRttMs = 0,
-                )
-            }
-        } else if (s.connected) {
-            teleop.sendCmd(targetLinear, targetAngular, hold = s.hold && s.canDrive, brake = s.braking)
-            pingCounter = (pingCounter + 1) % 20
-            if (pingCounter == 0) teleop.sendPing()
-        }
+        teleop.sendCmd(targetLinear, targetAngular, hold = s.hold && s.canDrive, brake = s.braking)
+        pingCounter = (pingCounter + 1) % 20
+        if (pingCounter == 0) teleop.sendPing()
     }
 
     override fun onCleared() {
