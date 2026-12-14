@@ -11,3 +11,4 @@ Thumbs.db
 *.key
 *.pem
 .env
+app/src/debug/res/

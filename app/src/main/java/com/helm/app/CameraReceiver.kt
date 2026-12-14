@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.*
+import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -183,7 +184,7 @@ internal class CameraReceiver(
 
     private suspend fun fetchIceServers(url: String, token: String): List<PeerConnection.IceServer> = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url).method("OPTIONS", null).apply {
-            if (token.isNotBlank()) header("Authorization", "Bearer $token")
+            if (token.isNotBlank()) header("Authorization", Credentials.basic("viewer", token))
         }.build()
         runCatching {
             http.newCall(req).execute().use { resp ->
@@ -207,7 +208,7 @@ internal class CameraReceiver(
             .url(url)
             .post(sdp.toRequestBody("application/sdp".toMediaType()))
             .header("Accept", "application/sdp")
-            .apply { if (token.isNotBlank()) header("Authorization", "Bearer $token") }
+            .apply { if (token.isNotBlank()) header("Authorization", Credentials.basic("viewer", token)) }
             .build()
         http.newCall(req).execute().use { resp ->
             Triple(resp.code, resp.body?.string().orEmpty(), resp.header("Location"))
@@ -216,7 +217,7 @@ internal class CameraReceiver(
 
     private suspend fun deleteResource(url: String, token: String) = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url).delete().apply {
-            if (token.isNotBlank()) header("Authorization", "Bearer $token")
+            if (token.isNotBlank()) header("Authorization", Credentials.basic("viewer", token))
         }.build()
         http.newCall(req).execute().close()
     }
