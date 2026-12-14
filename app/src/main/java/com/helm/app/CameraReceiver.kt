@@ -406,7 +406,7 @@ internal fun RemoteVideoSurface(
     val track = receiver.track
 
     if (inset || cornerRadiusDp > 0f) {
-        val renderer = remember(receiver.eglContext) {
+        val renderer = remember(receiver) {
             TextureVideoRenderer(context).apply { init(receiver.eglContext) }
         }
         DisposableEffect(track, renderer) {
@@ -425,7 +425,7 @@ internal fun RemoteVideoSurface(
             )
         }
     } else {
-        val renderer = remember(receiver.eglContext) {
+        val renderer = remember(receiver) {
             SurfaceViewRenderer(context).apply {
                 init(receiver.eglContext, null)
                 setZOrderMediaOverlay(false)

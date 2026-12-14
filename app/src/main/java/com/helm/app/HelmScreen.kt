@@ -38,6 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -845,6 +847,7 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
     var front by remember(state.config) { mutableStateOf(state.config.frontWhepUrl) }
     var rear by remember(state.config) { mutableStateOf(state.config.rearWhepUrl) }
     var token by remember { mutableStateOf(viewModel.bearerToken) }
+    var showToken by remember { mutableStateOf(false) }
 
     Box(
         Modifier.fillMaxSize().background(Color(0xA6000000)).clickable { viewModel.setSettingsOpen(false) },
@@ -913,7 +916,23 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                         OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("Vehicle HTTPS Base URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(front, { front = it }, label = { Text("Front WHEP URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(rear, { rear = it }, label = { Text("Rear WHEP URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(token, { token = it }, label = { Text("Session Bearer Token (memory-only)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            token,
+                            { token = it },
+                            label = { Text("Session Bearer Token (memory-only)") },
+                            singleLine = true,
+                            visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                Text(
+                                    if (showToken) "Hide" else "Show",
+                                    color = Mint,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clickable { showToken = !showToken }.padding(horizontal = 10.dp),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             Button(onClick = {
                                 viewModel.applyConfig(
