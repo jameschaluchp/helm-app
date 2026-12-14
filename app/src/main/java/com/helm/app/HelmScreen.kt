@@ -28,6 +28,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -124,6 +126,7 @@ private fun OverlayContainer(
     state: HelmState,
     viewModel: HelmViewModel,
     modifier: Modifier = Modifier,
+    editShape: Shape = RoundedCornerShape(16.dp),
     content: @Composable () -> Unit,
 ) {
     val item = state.prefs.item(id)
@@ -146,7 +149,7 @@ private fun OverlayContainer(
                         .border(
                             width = if (selected) 2.dp else 1.dp,
                             color = if (selected) Mint else Color.White.copy(alpha = 0.45f),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = editShape,
                         )
                         .pointerInput(id) {
                             detectDragGestures(
@@ -228,8 +231,8 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
 
         // 2. Top-left: Telemetry Pills + Front/Rear Switch
         Column(
-            Modifier.align(Alignment.TopStart).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.align(Alignment.TopStart).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             OverlayContainer(OverlayId.Telemetry, state, viewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -264,18 +267,19 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             }
         }
 
-        // 3. Top-center: Curved 16:9 Rear/Front Inset (hardware outline-clipped + crisp rounded glass rim)
+        // 3. Top-center: Curved 16:9 Rear/Front Inset
         OverlayContainer(
             id = OverlayId.RearInset,
             state = state,
             viewModel = viewModel,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 22.dp),
+            editShape = RoundedCornerShape(18.dp),
         ) {
             val insetShape = RoundedCornerShape(18.dp)
             Box(
                 Modifier
-                    .width(268.dp)
-                    .height(132.dp)
+                    .width(320.dp)
+                    .height(168.dp)
                     .clip(insetShape)
                     .background(Color(0xFF0A141D))
                     .clickable(enabled = !state.layoutEditing) {
@@ -325,12 +329,13 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             }
         }
 
-        // 4. Top-right: Circular Map (clean—Diagnostics lives inside Settings!)
+        // 4. Top-right: Circular Map (Diagnostics lives inside Settings)
         OverlayContainer(
             id = OverlayId.Map,
             state = state,
             viewModel = viewModel,
-            modifier = Modifier.align(Alignment.TopEnd).padding(18.dp),
+            modifier = Modifier.align(Alignment.TopEnd).padding(22.dp),
+            editShape = if (state.mapExpanded) RoundedCornerShape(22.dp) else CircleShape,
         ) {
             CircularMapWidget(
                 state = state,
@@ -342,7 +347,7 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
         if (!state.layoutEditing) {
             state.statusBanner?.let { banner ->
                 GlassBox(
-                    Modifier.align(Alignment.TopCenter).padding(top = 160.dp),
+                    Modifier.align(Alignment.TopCenter).padding(top = 200.dp),
                     radiusDp = 12f,
                     opacity = 0.88f,
                 ) {
@@ -362,7 +367,8 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             id = OverlayId.Joystick,
             state = state,
             viewModel = viewModel,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 22.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 36.dp, bottom = 36.dp),
+            editShape = CircleShape,
         ) {
             DirectionalJoystick(
                 enabled = state.canDrive,
@@ -373,33 +379,37 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             )
         }
 
-        // 7. Bottom-right: Hold-to-Brake + Settings Tile
-        Column(
-            Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        // 7a. Bottom-right driving zone: Hold-to-Brake (aligned with Joystick, independent of Settings)
+        OverlayContainer(
+            id = OverlayId.Brake,
+            state = state,
+            viewModel = viewModel,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 132.dp),
+            editShape = RoundedCornerShape(24.dp),
         ) {
-            OverlayContainer(OverlayId.Brake, state, viewModel) {
-                HoldToBrakeControl(
-                    braking = state.braking,
-                    enabled = !state.layoutEditing,
-                    opacity = opacity,
-                    onBrakeChanged = { pressed ->
-                        if (pressed && state.prefs.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        viewModel.setBrake(pressed)
-                    },
-                )
-            }
+            HoldToBrakeControl(
+                braking = state.braking,
+                enabled = !state.layoutEditing,
+                opacity = opacity,
+                onBrakeChanged = { pressed ->
+                    if (pressed && state.prefs.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.setBrake(pressed)
+                },
+            )
+        }
 
-            OverlayContainer(OverlayId.SettingsBtn, state, viewModel) {
-                ToolTile(
-                    label = "Settings",
-                    highlighted = state.settingsOpen,
-                    opacity = opacity,
-                    onClick = { if (!state.layoutEditing) viewModel.setSettingsOpen(true) },
-                    icon = { GearIcon(Modifier.size(22.dp), if (state.settingsOpen) Mint else TextPrimary) },
-                )
-            }
+        // 7b. Bottom-right corner: Clean floating Settings button (no box around it)
+        OverlayContainer(
+            id = OverlayId.SettingsBtn,
+            state = state,
+            viewModel = viewModel,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 22.dp),
+            editShape = RoundedCornerShape(14.dp),
+        ) {
+            FloatingSettingsButton(
+                highlighted = state.settingsOpen,
+                onClick = { if (!state.layoutEditing) viewModel.setSettingsOpen(true) },
+            )
         }
 
         // 8. On-Screen Overlay Layout Editor Bar
@@ -470,22 +480,22 @@ private fun TelemetryPill(
     valueColor: Color = TextPrimary,
     icon: @Composable () -> Unit,
 ) {
-    GlassBox(Modifier.width(232.dp).height(38.dp), radiusDp = 14f, opacity = opacity, contentAlignment = Alignment.CenterStart) {
+    GlassBox(Modifier.width(250.dp).height(42.dp), radiusDp = 15f, opacity = opacity, contentAlignment = Alignment.CenterStart) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            Modifier.fillMaxSize().padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             icon()
-            Text(label, color = TextPrimary.copy(alpha = 0.9f), fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(value, color = valueColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(label, color = TextPrimary.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, color = valueColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
 private fun CameraSegmentToggle(rearMain: Boolean, opacity: Float, onSelect: (Boolean) -> Unit) {
-    GlassBox(Modifier.width(232.dp).height(44.dp), radiusDp = 16f, opacity = opacity) {
+    GlassBox(Modifier.width(250.dp).height(48.dp), radiusDp = 16f, opacity = opacity) {
         Row(Modifier.fillMaxSize().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(false to "Front view", true to "Rear view").forEach { (isRear, title) ->
                 val active = rearMain == isRear
@@ -507,8 +517,8 @@ private fun CameraSegmentToggle(rearMain: Boolean, opacity: Float, onSelect: (Bo
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        CameraIcon(Modifier.size(14.dp), if (active) TextPrimary else TextMuted)
-                        Text(title, color = if (active) TextPrimary else TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        CameraIcon(Modifier.size(15.dp), if (active) TextPrimary else TextMuted)
+                        Text(title, color = if (active) TextPrimary else TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
@@ -517,23 +527,36 @@ private fun CameraSegmentToggle(rearMain: Boolean, opacity: Float, onSelect: (Bo
 }
 
 @Composable
-private fun ToolTile(
-    label: String,
+private fun FloatingSettingsButton(
     highlighted: Boolean,
-    opacity: Float,
     onClick: () -> Unit,
-    icon: @Composable () -> Unit,
 ) {
-    GlassBox(
-        Modifier.width(88.dp).height(64.dp).clickable(onClick = onClick),
-        radiusDp = 16f,
-        opacity = opacity,
-        highlighted = highlighted,
+    val textShadow = Shadow(color = Color(0xCC000000), offset = Offset(0f, 1.5f), blurRadius = 6f)
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            icon()
-            Text(label, color = if (highlighted) Mint else TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Box(
+            Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(if (highlighted) Mint.copy(alpha = 0.22f) else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            GearIcon(Modifier.size(30.dp), if (highlighted) Mint else TextPrimary)
         }
+        Text(
+            "Settings",
+            color = if (highlighted) Mint else TextPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            style = androidx.compose.ui.text.TextStyle(shadow = textShadow),
+            maxLines = 1,
+        )
     }
 }
 
@@ -548,7 +571,7 @@ private fun DirectionalJoystick(
 ) {
     Box(
         modifier
-            .size(182.dp)
+            .size(214.dp)
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(
@@ -607,10 +630,15 @@ private fun DirectionalJoystick(
 
 @Composable
 private fun HoldToBrakeControl(braking: Boolean, enabled: Boolean, opacity: Float, onBrakeChanged: (Boolean) -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val labelShadow = Shadow(color = Color(0xCC000000), offset = Offset(0f, 1.5f), blurRadius = 6f)
+    Column(
+        Modifier.padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Box(
             Modifier
-                .size(92.dp)
+                .size(134.dp)
                 .clip(CircleShape)
                 .background(
                     Brush.radialGradient(
@@ -621,7 +649,7 @@ private fun HoldToBrakeControl(braking: Boolean, enabled: Boolean, opacity: Floa
                     )
                 )
                 .border(
-                    1.6.dp,
+                    1.8.dp,
                     Brush.verticalGradient(listOf(if (braking) Amber else Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.12f))),
                     CircleShape,
                 )
@@ -636,22 +664,28 @@ private fun HoldToBrakeControl(braking: Boolean, enabled: Boolean, opacity: Floa
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(Modifier.size(56.dp)) {
+            Canvas(Modifier.size(78.dp)) {
                 val c = Offset(size.width / 2f, size.height / 2f)
                 val col = if (braking) Amber else TextPrimary
-                drawCircle(col, radius = size.minDimension * 0.32f, center = c, style = Stroke(width = 3.2f))
-                drawArc(col, startAngle = -42f, sweepAngle = 84f, useCenter = false, style = Stroke(width = 3.2f, cap = StrokeCap.Round))
-                drawArc(col, startAngle = 138f, sweepAngle = 84f, useCenter = false, style = Stroke(width = 3.2f, cap = StrokeCap.Round))
+                drawCircle(col, radius = size.minDimension * 0.32f, center = c, style = Stroke(width = 4.2f))
+                drawArc(col, startAngle = -42f, sweepAngle = 84f, useCenter = false, style = Stroke(width = 4.2f, cap = StrokeCap.Round))
+                drawArc(col, startAngle = 138f, sweepAngle = 84f, useCenter = false, style = Stroke(width = 4.2f, cap = StrokeCap.Round))
             }
-            Text("B", color = if (braking) Amber else TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            Text("B", color = if (braking) Amber else TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
         }
-        Text("Hold to brake", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Hold to brake",
+            color = TextPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            style = androidx.compose.ui.text.TextStyle(shadow = labelShadow),
+        )
     }
 }
 
 @Composable
 private fun CircularMapWidget(state: HelmState, onToggleExpand: () -> Unit) {
-    val size = if (state.mapExpanded) 248.dp else 138.dp
+    val size = if (state.mapExpanded) 290.dp else 168.dp
     val shape = if (state.mapExpanded) RoundedCornerShape(22.dp) else CircleShape
     Box(
         Modifier
@@ -1105,19 +1139,26 @@ private fun PulseIcon(modifier: Modifier = Modifier, tint: Color = TextPrimary) 
 private fun GearIcon(modifier: Modifier = Modifier, tint: Color = TextPrimary) {
     Canvas(modifier) {
         val c = Offset(size.width / 2f, size.height / 2f)
-        val rOuter = size.minDimension * 0.36f
-        val rInner = size.minDimension * 0.16f
-        drawCircle(tint, radius = rOuter, center = c, style = Stroke(2.2f))
-        drawCircle(tint, radius = rInner, center = c, style = Stroke(2.0f))
-        for (i in 0 until 8) {
-            val a = Math.toRadians(i * 45.0).toFloat()
-            drawLine(
-                tint,
-                Offset(c.x + cos(a) * (rOuter - 1f), c.y + sin(a) * (rOuter - 1f)),
-                Offset(c.x + cos(a) * (rOuter + 4.5f), c.y + sin(a) * (rOuter + 4.5f)),
-                strokeWidth = 2.5f,
-                cap = StrokeCap.Round,
-            )
+        val rOuter = size.minDimension * 0.34f
+        val rInner = size.minDimension * 0.14f
+        val toothLen = size.minDimension * 0.13f
+        val stroke = (size.minDimension * 0.085f).coerceAtLeast(2.2f)
+
+        fun drawGear(center: Offset, color: Color, width: Float) {
+            drawCircle(color, radius = rOuter, center = center, style = Stroke(width))
+            drawCircle(color, radius = rInner, center = center, style = Stroke(width * 0.9f))
+            for (i in 0 until 8) {
+                val a = Math.toRadians(i * 45.0).toFloat()
+                drawLine(
+                    color,
+                    Offset(center.x + cos(a) * (rOuter - width * 0.25f), center.y + sin(a) * (rOuter - width * 0.25f)),
+                    Offset(center.x + cos(a) * (rOuter + toothLen), center.y + sin(a) * (rOuter + toothLen)),
+                    strokeWidth = width * 1.15f,
+                    cap = StrokeCap.Round,
+                )
+            }
         }
+        drawGear(c + Offset(0f, 1.5f), Color(0x99000000), stroke + 2f)
+        drawGear(c, tint, stroke)
     }
 }
