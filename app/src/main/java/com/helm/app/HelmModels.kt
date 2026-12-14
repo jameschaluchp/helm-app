@@ -112,6 +112,7 @@ data class HelmState(
     val motorRightPwm: Int = 0,
     val motorDirL: String = "S",
     val motorDirR: String = "S",
+    val motorLog: List<String> = emptyList(),
     val frontFeed: FeedStatus = FeedStatus(),
     val rearFeed: FeedStatus = FeedStatus(),
     val location: VehicleLocation? = null,

@@ -38,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -431,6 +432,7 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             FloatingDiagnosticsCard(
                 state = state,
                 glassOpacity = opacity,
+                onBenchDrive = viewModel::setBenchDrive,
                 onClose = { viewModel.setDiagnosticsFloating(false) },
             )
         }
@@ -684,7 +686,10 @@ private fun HoldToBrakeControl(braking: Boolean, enabled: Boolean, opacity: Floa
 }
 
 @Composable
-private fun DiagnosticsContent(state: HelmState) {
+private fun DiagnosticsContent(
+    state: HelmState,
+    onBenchDrive: (Float, Float, Boolean) -> Unit,
+) {
     val memText = if (state.piMemUsedMb != null && state.piMemTotalMb != null) {
         "${state.piMemUsedMb} / ${state.piMemTotalMb} MB"
     } else "—"
@@ -773,6 +778,103 @@ private fun DiagnosticsContent(state: HelmState) {
                 DiagKv("Coordinates", String.format(Locale.US, "%.6f, %.6f", state.location.latitude, state.location.longitude))
             }
         }
+
+        HorizontalDivider(color = CardBorder.copy(alpha = 0.65f))
+
+        // Live Motor Test & Real-Time Arduino TX/RX Log
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("MOTOR TEST & LOG", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.9.sp)
+                Text(
+                    if (state.motorMode == "arduino") "Hold to test" else "Controller offline",
+                    color = if (state.motorMode == "arduino") Mint else TextMuted,
+                    fontSize = 11.sp,
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                BenchHoldButton("Fwd", state.connected, Modifier.weight(1f)) { onBenchDrive(0f, -0.65f, it) }
+                BenchHoldButton("Rev", state.connected, Modifier.weight(1f)) { onBenchDrive(0f, 0.65f, it) }
+                BenchHoldButton("Left", state.connected, Modifier.weight(1f)) { onBenchDrive(-0.65f, 0f, it) }
+                BenchHoldButton("Right", state.connected, Modifier.weight(1f)) { onBenchDrive(0.65f, 0f, it) }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .border(1.dp, CardBorder.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                        .clickable { onBenchDrive(0f, 0f, false) }
+                        .padding(vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Stop", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x88070F16))
+                    .border(1.dp, CardBorder.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                if (state.motorLog.isEmpty()) {
+                    Text(
+                        "Waiting for serial frames...",
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                } else {
+                    state.motorLog.takeLast(5).forEach { line ->
+                        Text(
+                            line,
+                            color = if (line.contains("M ")) Mint else TextPrimary.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BenchHoldButton(
+    label: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onActiveChange: (Boolean) -> Unit,
+) {
+    var pressed by remember { mutableStateOf(false) }
+    Box(
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (pressed) Mint.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+            .border(1.dp, if (pressed) Mint else CardBorder.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown()
+                    pressed = true
+                    onActiveChange(true)
+                    waitForUpOrCancellation()
+                    pressed = false
+                    onActiveChange(false)
+                }
+            }
+            .padding(vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (!enabled) TextMuted else if (pressed) Mint else TextPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
@@ -793,6 +895,7 @@ private fun CameraDiagColumn(title: String, feed: FeedStatus, modifier: Modifier
 private fun FloatingDiagnosticsCard(
     state: HelmState,
     glassOpacity: Float,
+    onBenchDrive: (Float, Float, Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
     var compact by remember { mutableStateOf(false) }
@@ -801,9 +904,9 @@ private fun FloatingDiagnosticsCard(
     val density = LocalDensity.current.density
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val cardW = if (compact) 430.dp else 440.dp
+        val cardW = if (compact) 430.dp else 460.dp
         val maxX = ((maxWidth - cardW - 12.dp).value * density).coerceAtLeast(24f)
-        val maxY = ((maxHeight - (if (compact) 80.dp else 360.dp)).value * density).coerceAtLeast(24f)
+        val maxY = ((maxHeight - (if (compact) 80.dp else 480.dp)).value * density).coerceAtLeast(24f)
         val shape = RoundedCornerShape(18.dp)
         val alpha = (glassOpacity + 0.14f).coerceIn(0.42f, 0.96f)
 
@@ -867,7 +970,9 @@ private fun FloatingDiagnosticsCard(
                     CompactStat("GNSS", if (state.location != null) "FIX" else "${state.gnssSatsInView} sat", state.location != null)
                 }
             } else {
-                DiagnosticsContent(state)
+                Column(Modifier.heightIn(max = 490.dp).verticalScroll(rememberScrollState())) {
+                    DiagnosticsContent(state, onBenchDrive)
+                }
             }
         }
     }
@@ -1231,7 +1336,7 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                         }
 
                         SettingsTab.Diagnostics -> {
-                            DiagnosticsContent(state)
+                            DiagnosticsContent(state, viewModel::setBenchDrive)
                         }
                     }
                 }

@@ -196,6 +196,14 @@ class HelmViewModel : ViewModel() {
         }
     }
 
+    // Hold-to-test bench drive from Diagnostics (uses same 20 Hz dead-man loop & stops on release).
+    fun setBenchDrive(joyX: Float, joyY: Float, active: Boolean) {
+        mutable.update {
+            if (!active || !it.foreground || !it.connected || it.braking) it.copy(hold = false, joyX = 0f, joyY = 0f)
+            else it.copy(hold = true, joyX = joyX.coerceIn(-1f, 1f), joyY = joyY.coerceIn(-1f, 1f))
+        }
+    }
+
     fun saveMapViewport(lat: Double, lon: Double, zoom: Double) {
         updateHudPrefs { p ->
             p.copy(
@@ -241,6 +249,9 @@ class HelmViewModel : ViewModel() {
                 motorRightPwm = obj.optInt("motor_right_pwm", s.motorRightPwm),
                 motorDirL = obj.optString("motor_dir_l", s.motorDirL),
                 motorDirR = obj.optString("motor_dir_r", s.motorDirR),
+                motorLog = obj.optJSONArray("motor_log")?.let { arr ->
+                    List(arr.length()) { i -> arr.optString(i, "") }.filter { it.isNotBlank() }
+                } ?: s.motorLog,
                 fault = obj.optString("fault", "none"),
             )
         }
