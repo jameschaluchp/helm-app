@@ -161,6 +161,9 @@ class HelmViewModel : ViewModel() {
         val targetAngular = if (s.canDrive && s.hold) (-s.joyX) * s.config.maxAngularRps else 0f
 
         if (s.config.mode == DriveMode.OfflineDemo) {
+            if (targetLinear == 0f && targetAngular == 0f && s.linearMps == 0f && s.angularRps == 0f && s.linkRttMs == 0) {
+                return
+            }
             val dt = 0.05f
             val nextYaw = s.simYaw + targetAngular * dt
             mutable.update {
