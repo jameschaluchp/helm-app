@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -744,7 +745,16 @@ private fun DiagnosticsContent(state: HelmState) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     DiagKv("Memory", memText)
                     DiagKv("Watchdog", if (state.watchdogOk) "Active" else "Idle")
-                    DiagKv("Drive output", "Dry run")
+                    val driveText = when {
+                        state.motorMode != "arduino" -> "Dry run"
+                        state.motorLeftPwm == 0 && state.motorRightPwm == 0 -> "Arduino · Stop"
+                        else -> "L:${state.motorDirL}${abs(state.motorLeftPwm)} R:${state.motorDirR}${abs(state.motorRightPwm)}"
+                    }
+                    DiagKv(
+                        "Drive output",
+                        driveText,
+                        valueColor = if (state.motorMode == "arduino" && (state.motorLeftPwm != 0 || state.motorRightPwm != 0)) Mint else TextPrimary,
+                    )
                 }
             }
         }

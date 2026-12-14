@@ -236,6 +236,11 @@ class HelmViewModel : ViewModel() {
                 gnssSatellites = if (obj.isNull("gnss_satellites")) s.gnssSatellites else obj.optInt("gnss_satellites", s.gnssSatellites),
                 gnssSatsInView = if (obj.isNull("gnss_sats_in_view")) s.gnssSatsInView else obj.optInt("gnss_sats_in_view", s.gnssSatsInView),
                 gnssSource = if (obj.isNull("gnss_port")) s.gnssSource else obj.optString("gnss_port", "").takeIf { it.isNotBlank() },
+                motorMode = obj.optString("motor_mode", s.motorMode),
+                motorLeftPwm = obj.optInt("motor_left_pwm", s.motorLeftPwm),
+                motorRightPwm = obj.optInt("motor_right_pwm", s.motorRightPwm),
+                motorDirL = obj.optString("motor_dir_l", s.motorDirL),
+                motorDirR = obj.optString("motor_dir_r", s.motorDirR),
                 fault = obj.optString("fault", "none"),
             )
         }
