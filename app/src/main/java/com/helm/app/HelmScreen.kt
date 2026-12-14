@@ -101,21 +101,22 @@ private fun GlassBox(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(radiusDp.dp)
-    val topTint = if (highlighted) Color(0xFF4F877D) else Color(0xFF567588)
-    val rimTop = if (highlighted) Mint.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.42f)
-    val rimBottom = if (highlighted) Mint.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.09f)
+    val a = (opacity + 0.10f).coerceIn(0.35f, 0.96f)
+    val topTint = if (highlighted) Color(0xFF1F3836) else Color(0xFF172936)
+    val rimTop = if (highlighted) Mint.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.28f)
+    val rimBottom = if (highlighted) Mint.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f)
     Box(
         modifier = modifier
             .clip(shape)
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        topTint.copy(alpha = (opacity * 0.72f).coerceIn(0.10f, 0.95f)),
-                        Color(0xFF07121B).copy(alpha = opacity.coerceIn(0.15f, 0.96f)),
+                        topTint.copy(alpha = a),
+                        Color(0xFF0A141C).copy(alpha = (a + 0.04f).coerceAtMost(0.98f)),
                     )
                 )
             )
-            .border(1.2.dp, Brush.verticalGradient(listOf(rimTop, rimBottom)), shape),
+            .border(1.1.dp, Brush.verticalGradient(listOf(rimTop, rimBottom)), shape),
         contentAlignment = contentAlignment,
         content = content,
     )
@@ -230,27 +231,28 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             }
         }
 
-        // 2. Top-left: Telemetry Pills + Front/Rear Switch
+        // 2. Top-left: Unified Frosted Telemetry Panel + Front/Rear Switch
         Column(
             Modifier.align(Alignment.TopStart).padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             OverlayContainer(OverlayId.Telemetry, state, viewModel) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val batteryLabel = if (state.batteryPct != null) "Battery" else "Tablet battery"
-                    val batteryVal = state.batteryPct?.let { "$it%" } ?: tabletBattery?.let { "$it%" } ?: "—"
-                    TelemetryPill(batteryLabel, batteryVal, opacity) { BatteryIcon(Modifier.size(18.dp)) }
-                    TelemetryPill(
-                        "Temperature",
-                        state.temperatureC?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—",
-                        opacity,
-                    ) { TempIcon(Modifier.size(18.dp)) }
-                    TelemetryPill(
-                        "Ping",
-                        state.linkRttMs?.let { "$it ms" } ?: "—",
-                        opacity,
-                        valueColor = if ((state.linkRttMs ?: 999) < 80) Mint else TextPrimary,
-                    ) { PingIcon(Modifier.size(18.dp)) }
+                val batteryLabel = if (state.batteryPct != null) "Battery" else "Tablet battery"
+                val batteryVal = state.batteryPct?.let { "$it%" } ?: tabletBattery?.let { "$it%" } ?: "—"
+                val tempVal = state.temperatureC?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—"
+                val pingVal = state.linkRttMs?.let { "$it ms" } ?: "—"
+                GlassBox(Modifier.width(268.dp), radiusDp = 16f, opacity = opacity, contentAlignment = Alignment.CenterStart) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                        TelemetryRow(batteryLabel, batteryVal) { BatteryIcon(Modifier.size(16.dp)) }
+                        HorizontalDivider(color = CardBorder.copy(alpha = 0.55f))
+                        TelemetryRow("Temperature", tempVal) { TempIcon(Modifier.size(16.dp)) }
+                        HorizontalDivider(color = CardBorder.copy(alpha = 0.55f))
+                        TelemetryRow(
+                            "Ping",
+                            pingVal,
+                            valueColor = if ((state.linkRttMs ?: 999) < 80) Mint else TextPrimary,
+                        ) { PingIcon(Modifier.size(16.dp)) }
+                    }
                 }
             }
 
@@ -302,13 +304,13 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
                         Text(insetStatus.phase, color = TextMuted, fontSize = 13.sp)
                     }
                 }
-                // Crisp rounded rim drawn over the clipped surface
+                // Crisp rounded rim matching Settings/Diagnostics glass border
                 Box(
                     Modifier
                         .matchParentSize()
                         .border(
-                            1.6.dp,
-                            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.12f))),
+                            1.2.dp,
+                            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f))),
                             insetShape,
                         )
                 )
@@ -316,14 +318,16 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
                     Modifier
                         .align(Alignment.TopStart)
                         .padding(12.dp)
-                        .background(Color(0xA807121B), RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xC40A141C))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
                         if (state.rearMain) "FRONT CAMERA" else "REAR CAMERA",
                         color = TextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.8.sp,
                     )
                 }
@@ -490,29 +494,26 @@ private fun LayoutEditorBar(state: HelmState, viewModel: HelmViewModel, modifier
 }
 
 @Composable
-private fun TelemetryPill(
+private fun TelemetryRow(
     label: String,
     value: String,
-    opacity: Float,
     valueColor: Color = TextPrimary,
     icon: @Composable () -> Unit,
 ) {
-    GlassBox(Modifier.width(268.dp).height(44.dp), radiusDp = 15f, opacity = opacity, contentAlignment = Alignment.CenterStart) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            icon()
-            Text(label, color = TextPrimary.copy(alpha = 0.9f), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(value, color = valueColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
+    Row(
+        Modifier.fillMaxWidth().height(38.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        icon()
+        Text(label, color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, color = valueColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun CameraSegmentToggle(rearMain: Boolean, opacity: Float, onSelect: (Boolean) -> Unit) {
-    GlassBox(Modifier.width(268.dp).height(48.dp), radiusDp = 16f, opacity = opacity) {
+    GlassBox(Modifier.width(268.dp).height(44.dp), radiusDp = 14f, opacity = opacity) {
         Row(Modifier.fillMaxSize().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(false to "Front view", true to "Rear view").forEach { (isRear, title) ->
                 val active = rearMain == isRear
@@ -520,22 +521,14 @@ private fun CameraSegmentToggle(rearMain: Boolean, opacity: Float, onSelect: (Bo
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (active) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.08f)))
-                            else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-                        )
-                        .border(
-                            width = if (active) 1.dp else 0.dp,
-                            color = if (active) Color.White.copy(alpha = 0.35f) else Color.Transparent,
-                            shape = RoundedCornerShape(12.dp),
-                        )
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (active) Color.White.copy(alpha = 0.13f) else Color.Transparent)
                         .clickable { onSelect(isRear) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        CameraIcon(Modifier.size(15.dp), if (active) TextPrimary else TextMuted)
-                        Text(title, color = if (active) TextPrimary else TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        CameraIcon(Modifier.size(14.dp), if (active) TextPrimary else TextMuted)
+                        Text(title, color = if (active) TextPrimary else TextMuted, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                     }
                 }
             }
@@ -586,21 +579,22 @@ private fun DirectionalJoystick(
     modifier: Modifier = Modifier,
     onMove: (Float, Float, Boolean) -> Unit,
 ) {
+    val a = (opacity + 0.10f).coerceIn(0.35f, 0.96f)
     Box(
         modifier
             .size(214.dp)
             .clip(CircleShape)
             .background(
-                Brush.radialGradient(
+                Brush.verticalGradient(
                     listOf(
-                        Color(0xFF3E5A6C).copy(alpha = opacity * 0.68f),
-                        Color(0xFF0A1620).copy(alpha = (opacity + 0.14f).coerceAtMost(0.95f)),
+                        Color(0xFF172936).copy(alpha = a),
+                        Color(0xFF0A141C).copy(alpha = (a + 0.04f).coerceAtMost(0.98f)),
                     )
                 )
             )
             .border(
-                1.6.dp,
-                Brush.verticalGradient(listOf(if (enabled) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.10f))),
+                1.2.dp,
+                Brush.verticalGradient(listOf(if (enabled) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.08f))),
                 CircleShape,
             )
             .pointerInput(enabled) {
@@ -653,21 +647,22 @@ private fun HoldToBrakeControl(braking: Boolean, enabled: Boolean, opacity: Floa
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val a = (opacity + 0.10f).coerceIn(0.35f, 0.96f)
         Box(
             Modifier
                 .size(134.dp)
                 .clip(CircleShape)
                 .background(
-                    Brush.radialGradient(
+                    Brush.verticalGradient(
                         listOf(
-                            (if (braking) Amber else Color(0xFF4C6B7E)).copy(alpha = opacity * 0.72f),
-                            Color(0xFF0A1620).copy(alpha = (opacity + 0.15f).coerceAtMost(0.95f)),
+                            (if (braking) Color(0xFF3A2A14) else Color(0xFF172936)).copy(alpha = a),
+                            Color(0xFF0A141C).copy(alpha = (a + 0.04f).coerceAtMost(0.98f)),
                         )
                     )
                 )
                 .border(
-                    1.8.dp,
-                    Brush.verticalGradient(listOf(if (braking) Amber else Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.12f))),
+                    1.2.dp,
+                    Brush.verticalGradient(listOf(if (braking) Amber.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.08f))),
                     CircleShape,
                 )
                 .pointerInput(enabled) {

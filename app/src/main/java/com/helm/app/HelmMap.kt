@@ -250,7 +250,11 @@ internal fun CircularMapPreview(state: HelmState, onOpenExpanded: () -> Unit) {
             .size(204.dp)
             .clip(CircleShape)
             .background(Color(0xFF0E1B26))
-            .border(1.8.dp, Color.White.copy(alpha = 0.40f), CircleShape),
+            .border(
+                1.2.dp,
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.08f))),
+                CircleShape,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (hasLocalArea) {
@@ -269,7 +273,9 @@ internal fun CircularMapPreview(state: HelmState, onOpenExpanded: () -> Unit) {
             Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 14.dp)
-                .background(Color(0xCC0A141D), RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xD40A141C))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
             Text(
