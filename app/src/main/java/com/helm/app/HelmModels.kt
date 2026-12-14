@@ -8,10 +8,37 @@ data class ConnectionConfig(
     val baseUrl: String = "",
     val frontWhepUrl: String = "",
     val rearWhepUrl: String = "",
-    val maxLinearMps: Float = 0.8f,
-    val maxAngularRps: Float = 1.2f,
 ) {
     val hasEndpoints: Boolean get() = baseUrl.isNotBlank() || frontWhepUrl.isNotBlank() || rearWhepUrl.isNotBlank()
+}
+
+data class OverlayItemConfig(
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+    val scale: Float = 1f,
+    val visible: Boolean = true,
+)
+
+enum class OverlayId(val key: String, val title: String, val required: Boolean = false) {
+    Telemetry("telemetry", "Telemetry pills"),
+    CameraSwitch("camera_switch", "Front / Rear switch"),
+    RearInset("rear_inset", "Rear camera inset"),
+    Map("map", "Map widget"),
+    Joystick("joystick", "Joystick", required = true),
+    Brake("brake", "Hold to brake"),
+    SettingsBtn("settings_btn", "Settings button", required = true),
+}
+
+data class HudPreferences(
+    val glassOpacity: Float = 0.74f,
+    val maxLinearMps: Float = 0.8f,
+    val maxAngularRps: Float = 1.2f,
+    val fitImage: Boolean = false,
+    val keepAwake: Boolean = true,
+    val haptics: Boolean = true,
+    val overlays: Map<OverlayId, OverlayItemConfig> = OverlayId.entries.associateWith { OverlayItemConfig() },
+) {
+    fun item(id: OverlayId): OverlayItemConfig = overlays[id] ?: OverlayItemConfig()
 }
 
 data class FeedStatus(
@@ -44,6 +71,7 @@ data class VehicleLocation(
 
 data class HelmState(
     val config: ConnectionConfig = ConnectionConfig(),
+    val prefs: HudPreferences = HudPreferences(),
     val connected: Boolean = false,
     val foreground: Boolean = true,
     val rearMain: Boolean = false,
@@ -57,17 +85,22 @@ data class HelmState(
     val batteryV: Double? = null,
     val batteryPct: Int? = null,
     val temperatureC: Double? = null,
+    val piCpuPct: Double? = null,
+    val piMemUsedMb: Int? = null,
+    val piMemTotalMb: Int? = null,
     val linkRttMs: Int? = null,
     val fault: String = "none",
     val frontFeed: FeedStatus = FeedStatus(),
     val rearFeed: FeedStatus = FeedStatus(),
     val location: VehicleLocation? = null,
-    val diagnosticsOpen: Boolean = false,
+    val layoutEditing: Boolean = false,
+    val selectedOverlay: OverlayId = OverlayId.RearInset,
+    val diagnosticsFloating: Boolean = false,
     val settingsOpen: Boolean = false,
     val mapExpanded: Boolean = false,
     val statusBanner: String? = null,
 ) {
-    val canDrive: Boolean get() = foreground && connected && !braking
+    val canDrive: Boolean get() = foreground && connected && !braking && !layoutEditing
 }
 
 object EndpointValidator {
@@ -85,6 +118,20 @@ object EndpointValidator {
         val trimmed = baseUrl.trim().trimEnd('/')
         val wsBase = if (trimmed.startsWith("https://")) "wss://" + trimmed.removePrefix("https://") else trimmed
         return "$wsBase/api/teleop"
+    }
+
+    fun fillFromHost(hostInput: String): ConnectionConfig {
+        val host = hostInput.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .substringBefore('/')
+            .substringBefore(':')
+        if (host.isBlank()) return ConnectionConfig()
+        return ConnectionConfig(
+            baseUrl = "https://$host:8891",
+            frontWhepUrl = "https://$host:8889/front/whep",
+            rearWhepUrl = "https://$host:8889/rear/whep",
+        )
     }
 }
 

@@ -18,7 +18,7 @@ class HelmViewModel : ViewModel() {
     internal var bearerToken: String = ""
         private set
 
-    private var prefs: SharedPreferences? = null
+    private var prefsStore: SharedPreferences? = null
     private var locationJob: Job? = null
     private var pingCounter = 0
 
@@ -50,8 +50,11 @@ class HelmViewModel : ViewModel() {
         defaults: ConnectionConfig = ConnectionConfig(),
         defaultToken: String = "",
     ) {
-        if (prefs != null) return
-        prefs = sp
+        if (prefsStore != null) return
+        prefsStore = sp
+        val loadedHud = loadHudPreferences(sp)
+        mutable.update { it.copy(prefs = loadedHud) }
+
         val cfg = ConnectionConfig(
             baseUrl = sp.getString("base_url", null)?.takeIf { it.isNotBlank() } ?: defaults.baseUrl,
             frontWhepUrl = sp.getString("front_whep", null)?.takeIf { it.isNotBlank() } ?: defaults.frontWhepUrl,
@@ -62,7 +65,7 @@ class HelmViewModel : ViewModel() {
 
     fun applyConfig(cfg: ConnectionConfig, token: String) {
         bearerToken = token.trim()
-        prefs?.edit()
+        prefsStore?.edit()
             ?.putString("base_url", cfg.baseUrl)
             ?.putString("front_whep", cfg.frontWhepUrl)
             ?.putString("rear_whep", cfg.rearWhepUrl)
@@ -101,6 +104,65 @@ class HelmViewModel : ViewModel() {
         }
     }
 
+    fun updateHudPrefs(transform: (HudPreferences) -> HudPreferences) {
+        mutable.update { it.copy(prefs = transform(it.prefs)) }
+        prefsStore?.let { saveHudPreferences(it, state.value.prefs) }
+    }
+
+    fun setLayoutEditing(editing: Boolean) {
+        mutable.update {
+            it.copy(
+                layoutEditing = editing,
+                settingsOpen = if (editing) false else it.settingsOpen,
+                hold = if (editing) false else it.hold,
+                joyX = if (editing) 0f else it.joyX,
+                joyY = if (editing) 0f else it.joyY,
+            )
+        }
+    }
+
+    fun selectOverlay(id: OverlayId) = mutable.update { it.copy(selectedOverlay = id) }
+
+    fun moveOverlay(id: OverlayId, dxDp: Float, dyDp: Float) {
+        updateHudPrefs { p ->
+            val cur = p.item(id)
+            val next = cur.copy(
+                offsetX = (cur.offsetX + dxDp).coerceIn(-600f, 600f),
+                offsetY = (cur.offsetY + dyDp).coerceIn(-400f, 400f),
+            )
+            p.copy(overlays = p.overlays + (id to next))
+        }
+    }
+
+    fun scaleOverlay(id: OverlayId, delta: Float) {
+        updateHudPrefs { p ->
+            val cur = p.item(id)
+            val next = cur.copy(scale = (cur.scale + delta).coerceIn(0.65f, 1.45f))
+            p.copy(overlays = p.overlays + (id to next))
+        }
+    }
+
+    fun toggleOverlayVisible(id: OverlayId) {
+        if (id.required) return
+        updateHudPrefs { p ->
+            val cur = p.item(id)
+            p.copy(overlays = p.overlays + (id to cur.copy(visible = !cur.visible)))
+        }
+    }
+
+    fun resetOverlay(id: OverlayId) {
+        updateHudPrefs { p -> p.copy(overlays = p.overlays + (id to OverlayItemConfig())) }
+    }
+
+    fun resetAllOverlays() {
+        updateHudPrefs { p ->
+            p.copy(
+                glassOpacity = 0.74f,
+                overlays = OverlayId.entries.associateWith { OverlayItemConfig() },
+            )
+        }
+    }
+
     fun setForeground(active: Boolean) {
         mutable.update {
             if (active) it.copy(foreground = true)
@@ -131,7 +193,7 @@ class HelmViewModel : ViewModel() {
 
     fun swapCameras() = mutable.update { it.copy(rearMain = !it.rearMain) }
     fun selectMainCamera(rear: Boolean) = mutable.update { it.copy(rearMain = rear) }
-    fun toggleDiagnostics() = mutable.update { it.copy(diagnosticsOpen = !it.diagnosticsOpen) }
+    fun setDiagnosticsFloating(open: Boolean) = mutable.update { it.copy(diagnosticsFloating = open, settingsOpen = if (open) false else it.settingsOpen) }
     fun setSettingsOpen(open: Boolean) = mutable.update { it.copy(settingsOpen = open) }
     fun toggleMapExpanded() = mutable.update { it.copy(mapExpanded = !it.mapExpanded) }
 
@@ -152,6 +214,9 @@ class HelmViewModel : ViewModel() {
                 batteryV = if (obj.isNull("battery_v")) s.batteryV else obj.optDouble("battery_v"),
                 batteryPct = if (obj.isNull("battery_pct")) s.batteryPct else obj.optInt("battery_pct"),
                 temperatureC = if (obj.isNull("temperature_c")) s.temperatureC else obj.optDouble("temperature_c"),
+                piCpuPct = if (obj.isNull("cpu_pct")) s.piCpuPct else obj.optDouble("cpu_pct"),
+                piMemUsedMb = if (obj.isNull("mem_used_mb")) s.piMemUsedMb else obj.optInt("mem_used_mb"),
+                piMemTotalMb = if (obj.isNull("mem_total_mb")) s.piMemTotalMb else obj.optInt("mem_total_mb"),
                 fault = obj.optString("fault", "none"),
             )
         }
@@ -160,8 +225,8 @@ class HelmViewModel : ViewModel() {
     private fun tick20Hz() {
         val s = state.value
         if (!s.connected) return
-        val targetLinear = if (s.canDrive && s.hold) (-s.joyY) * s.config.maxLinearMps else 0f
-        val targetAngular = if (s.canDrive && s.hold) (-s.joyX) * s.config.maxAngularRps else 0f
+        val targetLinear = if (s.canDrive && s.hold) (-s.joyY) * s.prefs.maxLinearMps else 0f
+        val targetAngular = if (s.canDrive && s.hold) (-s.joyX) * s.prefs.maxAngularRps else 0f
         teleop.sendCmd(targetLinear, targetAngular, hold = s.hold && s.canDrive, brake = s.braking)
         pingCounter = (pingCounter + 1) % 20
         if (pingCounter == 0) teleop.sendPing()
@@ -171,5 +236,42 @@ class HelmViewModel : ViewModel() {
         teleop.sendCmd(0f, 0f, hold = false, brake = true)
         teleop.disconnect()
         super.onCleared()
+    }
+
+    private fun loadHudPreferences(sp: SharedPreferences): HudPreferences {
+        val overlays = OverlayId.entries.associateWith { id ->
+            OverlayItemConfig(
+                offsetX = sp.getFloat("ov_${id.key}_x", 0f),
+                offsetY = sp.getFloat("ov_${id.key}_y", 0f),
+                scale = sp.getFloat("ov_${id.key}_s", 1f).coerceIn(0.65f, 1.45f),
+                visible = if (id.required) true else sp.getBoolean("ov_${id.key}_v", true),
+            )
+        }
+        return HudPreferences(
+            glassOpacity = sp.getFloat("glass_opacity", 0.74f).coerceIn(0.20f, 0.95f),
+            maxLinearMps = sp.getFloat("max_linear", 0.8f).coerceIn(0.2f, 1.0f),
+            maxAngularRps = sp.getFloat("max_angular", 1.2f).coerceIn(0.4f, 1.5f),
+            fitImage = sp.getBoolean("fit_image", false),
+            keepAwake = sp.getBoolean("keep_awake", true),
+            haptics = sp.getBoolean("haptics", true),
+            overlays = overlays,
+        )
+    }
+
+    private fun saveHudPreferences(sp: SharedPreferences, p: HudPreferences) {
+        val ed = sp.edit()
+            .putFloat("glass_opacity", p.glassOpacity)
+            .putFloat("max_linear", p.maxLinearMps)
+            .putFloat("max_angular", p.maxAngularRps)
+            .putBoolean("fit_image", p.fitImage)
+            .putBoolean("keep_awake", p.keepAwake)
+            .putBoolean("haptics", p.haptics)
+        p.overlays.forEach { (id, item) ->
+            ed.putFloat("ov_${id.key}_x", item.offsetX)
+            ed.putFloat("ov_${id.key}_y", item.offsetY)
+            ed.putFloat("ov_${id.key}_s", item.scale)
+            ed.putBoolean("ov_${id.key}_v", item.visible)
+        }
+        ed.apply()
     }
 }

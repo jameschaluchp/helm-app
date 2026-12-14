@@ -1,13 +1,18 @@
 package com.helm.app
 
 import android.content.Context
+import android.graphics.Outline
 import android.os.Build
 import android.os.Handler
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewOutlineProvider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.*
 import okhttp3.Credentials
@@ -295,14 +300,20 @@ internal fun VideoSourceHost(state: HelmState, viewModel: HelmViewModel, content
 }
 
 @Composable
-internal fun RemoteVideoSurface(receiver: CameraReceiver?, inset: Boolean, modifier: Modifier = Modifier) {
+internal fun RemoteVideoSurface(
+    receiver: CameraReceiver?,
+    inset: Boolean,
+    fitImage: Boolean = false,
+    cornerRadiusDp: Float = 0f,
+    modifier: Modifier = Modifier,
+) {
     if (receiver == null) return
     val context = LocalContext.current
+    val radiusPx = with(LocalDensity.current) { cornerRadiusDp.dp.toPx() }
     val renderer = remember {
         SurfaceViewRenderer(context).apply {
             init(receiver.eglContext, null)
             setZOrderMediaOverlay(inset)
-            setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
         }
     }
     val track = receiver.track
@@ -312,6 +323,25 @@ internal fun RemoteVideoSurface(receiver: CameraReceiver?, inset: Boolean, modif
     }
     DisposableEffect(renderer) { onDispose { renderer.release() } }
     Box(modifier) {
-        AndroidView(factory = { renderer }, modifier = Modifier.matchParentSize())
+        AndroidView(
+            factory = { renderer },
+            modifier = Modifier.matchParentSize(),
+            update = { view ->
+                view.setScalingType(
+                    if (fitImage) RendererCommon.ScalingType.SCALE_ASPECT_FIT
+                    else RendererCommon.ScalingType.SCALE_ASPECT_FILL
+                )
+                if (radiusPx > 0f) {
+                    view.outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(v: View, outline: Outline) {
+                            outline.setRoundRect(0, 0, v.width, v.height, radiusPx)
+                        }
+                    }
+                    view.clipToOutline = true
+                } else {
+                    view.clipToOutline = false
+                }
+            },
+        )
     }
 }

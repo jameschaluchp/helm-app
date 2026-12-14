@@ -33,10 +33,31 @@ class HelmSafetyTest {
     }
 
     @Test
-    fun validatorRequiresHttpsOnly() {
+    fun validatorRequiresHttpsOnlyAndFillsFromHost() {
         assertNull(EndpointValidator.validateHttps("https://192.0.2.10:8891"))
         assertNotNull(EndpointValidator.validateHttps("http://192.0.2.10:8891"))
         assertNotNull(EndpointValidator.validateHttps("https://user:pass@192.0.2.10:8891"))
+
+        val filled = EndpointValidator.fillFromHost("192.0.2.10")
+        assertEquals("https://192.0.2.10:8891", filled.baseUrl)
+        assertEquals("https://192.0.2.10:8889/front/whep", filled.frontWhepUrl)
+        assertEquals("https://192.0.2.10:8889/rear/whep", filled.rearWhepUrl)
+    }
+
+    @Test
+    fun layoutEditingLocksDrivingAndRequiredOverlaysStayVisible() {
+        val vm = HelmViewModel()
+        vm.setConnectedForTest(true)
+        assertTrue(vm.state.value.canDrive)
+
+        vm.setLayoutEditing(true)
+        assertFalse(vm.state.value.canDrive)
+
+        vm.toggleOverlayVisible(OverlayId.Joystick)
+        assertTrue(vm.state.value.prefs.item(OverlayId.Joystick).visible)
+
+        vm.toggleOverlayVisible(OverlayId.Map)
+        assertFalse(vm.state.value.prefs.item(OverlayId.Map).visible)
     }
 
     @Test
