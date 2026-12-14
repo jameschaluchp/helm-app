@@ -28,7 +28,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -231,18 +230,18 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             }
         }
 
-        // 2. Top-left: Unified Frosted Telemetry Panel + Front/Rear Switch
+        // 2. Top-left: Unified Frosted Telemetry Panel + Front/Rear Switch (total height = 192dp)
         Column(
             Modifier.align(Alignment.TopStart).padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OverlayContainer(OverlayId.Telemetry, state, viewModel) {
                 val batteryLabel = if (state.batteryPct != null) "Battery" else "Tablet battery"
                 val batteryVal = state.batteryPct?.let { "$it%" } ?: tabletBattery?.let { "$it%" } ?: "—"
                 val tempVal = state.temperatureC?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—"
                 val pingVal = state.linkRttMs?.let { "$it ms" } ?: "—"
-                GlassBox(Modifier.width(268.dp), radiusDp = 16f, opacity = opacity, contentAlignment = Alignment.CenterStart) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                GlassBox(Modifier.width(268.dp).height(140.dp), radiusDp = 16f, opacity = opacity, contentAlignment = Alignment.Center) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.SpaceEvenly) {
                         TelemetryRow(batteryLabel, batteryVal) { BatteryIcon(Modifier.size(16.dp)) }
                         HorizontalDivider(color = CardBorder.copy(alpha = 0.55f))
                         TelemetryRow("Temperature", tempVal) { TempIcon(Modifier.size(16.dp)) }
@@ -270,19 +269,19 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             }
         }
 
-        // 3. Top-center: Curved 16:9 Rear/Front Inset
+        // 3. Top-center: Curved 16:9 Rear/Front Inset (height = 192dp, matching left & right)
         OverlayContainer(
             id = OverlayId.RearInset,
             state = state,
             viewModel = viewModel,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 22.dp),
-            editShape = RoundedCornerShape(20.dp),
+            editShape = RoundedCornerShape(18.dp),
         ) {
-            val insetShape = RoundedCornerShape(20.dp)
+            val insetShape = RoundedCornerShape(18.dp)
             Box(
                 Modifier
-                    .width(460.dp)
-                    .height(258.dp)
+                    .width(352.dp)
+                    .height(192.dp)
                     .clip(insetShape)
                     .background(Color(0xFF0A141D))
                     .clickable(enabled = !state.layoutEditing) {
@@ -295,7 +294,7 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
                         receiver = insetReceiver,
                         inset = true,
                         fitImage = false,
-                        cornerRadiusDp = 20f,
+                        cornerRadiusDp = 18f,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -352,7 +351,7 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
         if (!state.layoutEditing) {
             state.statusBanner?.let { banner ->
                 GlassBox(
-                    Modifier.align(Alignment.TopCenter).padding(top = 296.dp),
+                    Modifier.align(Alignment.TopCenter).padding(top = 228.dp),
                     radiusDp = 12f,
                     opacity = 0.88f,
                 ) {
@@ -384,13 +383,13 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             )
         }
 
-        // 7a. Bottom-right driving zone: Hold-to-Brake (aligned with Joystick, independent of Settings)
+        // 7a. Bottom-right driving zone: Hold-to-Brake (clean circular glass button, no label)
         OverlayContainer(
             id = OverlayId.Brake,
             state = state,
             viewModel = viewModel,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 132.dp),
-            editShape = RoundedCornerShape(24.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 108.dp),
+            editShape = CircleShape,
         ) {
             HoldToBrakeControl(
                 braking = state.braking,
@@ -403,16 +402,17 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             )
         }
 
-        // 7b. Bottom-right corner: Clean floating Settings button (no box around it)
+        // 7b. Bottom-right corner: Clean circular frosted glass Settings icon button (no label)
         OverlayContainer(
             id = OverlayId.SettingsBtn,
             state = state,
             viewModel = viewModel,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 22.dp),
-            editShape = RoundedCornerShape(14.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 26.dp, bottom = 26.dp),
+            editShape = CircleShape,
         ) {
             FloatingSettingsButton(
                 highlighted = state.settingsOpen,
+                opacity = opacity,
                 onClick = { if (!state.layoutEditing) viewModel.setSettingsOpen(true) },
             )
         }
@@ -539,34 +539,36 @@ private fun CameraSegmentToggle(rearMain: Boolean, opacity: Float, onSelect: (Bo
 @Composable
 private fun FloatingSettingsButton(
     highlighted: Boolean,
+    opacity: Float,
     onClick: () -> Unit,
 ) {
-    val textShadow = Shadow(color = Color(0xCC000000), offset = Offset(0f, 1.5f), blurRadius = 6f)
-    Column(
+    val a = (opacity + 0.10f).coerceIn(0.35f, 0.96f)
+    Box(
         Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        (if (highlighted) Color(0xFF1F3836) else Color(0xFF172936)).copy(alpha = a),
+                        Color(0xFF0A141C).copy(alpha = (a + 0.04f).coerceAtMost(0.98f)),
+                    )
+                )
+            )
+            .border(
+                1.2.dp,
+                Brush.verticalGradient(
+                    listOf(
+                        if (highlighted) Mint.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.08f),
+                    )
+                ),
+                CircleShape,
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(if (highlighted) Mint.copy(alpha = 0.22f) else Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) {
-            GearIcon(Modifier.size(30.dp), if (highlighted) Mint else TextPrimary)
-        }
-        Text(
-            "Settings",
-            color = if (highlighted) Mint else TextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            style = androidx.compose.ui.text.TextStyle(shadow = textShadow),
-            maxLines = 1,
-        )
+        GearIcon(Modifier.size(26.dp), if (highlighted) Mint else TextPrimary)
     }
 }
 
@@ -641,57 +643,43 @@ private fun DirectionalJoystick(
 
 @Composable
 private fun HoldToBrakeControl(braking: Boolean, enabled: Boolean, opacity: Float, onBrakeChanged: (Boolean) -> Unit) {
-    val labelShadow = Shadow(color = Color(0xCC000000), offset = Offset(0f, 1.5f), blurRadius = 6f)
-    Column(
-        Modifier.padding(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val a = (opacity + 0.10f).coerceIn(0.35f, 0.96f)
-        Box(
-            Modifier
-                .size(134.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            (if (braking) Color(0xFF3A2A14) else Color(0xFF172936)).copy(alpha = a),
-                            Color(0xFF0A141C).copy(alpha = (a + 0.04f).coerceAtMost(0.98f)),
-                        )
+    val a = (opacity + 0.10f).coerceIn(0.35f, 0.96f)
+    Box(
+        Modifier
+            .size(142.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        (if (braking) Color(0xFF3A2A14) else Color(0xFF172936)).copy(alpha = a),
+                        Color(0xFF0A141C).copy(alpha = (a + 0.04f).coerceAtMost(0.98f)),
                     )
                 )
-                .border(
-                    1.2.dp,
-                    Brush.verticalGradient(listOf(if (braking) Amber.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.08f))),
-                    CircleShape,
-                )
-                .pointerInput(enabled) {
-                    if (!enabled) return@pointerInput
-                    awaitEachGesture {
-                        awaitFirstDown()
-                        onBrakeChanged(true)
-                        waitForUpOrCancellation()
-                        onBrakeChanged(false)
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.size(78.dp)) {
-                val c = Offset(size.width / 2f, size.height / 2f)
-                val col = if (braking) Amber else TextPrimary
-                drawCircle(col, radius = size.minDimension * 0.32f, center = c, style = Stroke(width = 4.2f))
-                drawArc(col, startAngle = -42f, sweepAngle = 84f, useCenter = false, style = Stroke(width = 4.2f, cap = StrokeCap.Round))
-                drawArc(col, startAngle = 138f, sweepAngle = 84f, useCenter = false, style = Stroke(width = 4.2f, cap = StrokeCap.Round))
-            }
-            Text("B", color = if (braking) Amber else TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+            )
+            .border(
+                1.2.dp,
+                Brush.verticalGradient(listOf(if (braking) Amber.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.08f))),
+                CircleShape,
+            )
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown()
+                    onBrakeChanged(true)
+                    waitForUpOrCancellation()
+                    onBrakeChanged(false)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(82.dp)) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val col = if (braking) Amber else TextPrimary
+            drawCircle(col, radius = size.minDimension * 0.32f, center = c, style = Stroke(width = 4.2f))
+            drawArc(col, startAngle = -42f, sweepAngle = 84f, useCenter = false, style = Stroke(width = 4.2f, cap = StrokeCap.Round))
+            drawArc(col, startAngle = 138f, sweepAngle = 84f, useCenter = false, style = Stroke(width = 4.2f, cap = StrokeCap.Round))
         }
-        Text(
-            "Hold to brake",
-            color = TextPrimary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            style = androidx.compose.ui.text.TextStyle(shadow = labelShadow),
-        )
+        Text("B", color = if (braking) Amber else TextPrimary, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 

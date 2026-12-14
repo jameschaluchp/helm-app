@@ -247,7 +247,7 @@ internal fun CircularMapPreview(state: HelmState, onOpenExpanded: () -> Unit) {
     val hasLocalArea = state.location != null || state.prefs.hasSavedMapCenter
     Box(
         Modifier
-            .size(204.dp)
+            .size(192.dp)
             .clip(CircleShape)
             .background(Color(0xFF0E1B26))
             .border(
