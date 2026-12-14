@@ -103,8 +103,8 @@ internal fun HelmMapCanvas(
                 ready.uiSettings.apply {
                     setAllGesturesEnabled(interactive)
                     isCompassEnabled = interactive
-                    isLogoEnabled = interactive
-                    isAttributionEnabled = interactive
+                    isLogoEnabled = false
+                    isAttributionEnabled = false
                 }
                 if (interactive && onViewportChanged != null) {
                     ready.addOnCameraIdleListener {
@@ -247,10 +247,10 @@ internal fun CircularMapPreview(state: HelmState, onOpenExpanded: () -> Unit) {
     val hasLocalArea = state.location != null || state.prefs.hasSavedMapCenter
     Box(
         Modifier
-            .size(214.dp)
+            .size(204.dp)
             .clip(CircleShape)
             .background(Color(0xFF0E1B26))
-            .border(2.dp, Color.White.copy(alpha = 0.42f), CircleShape),
+            .border(1.8.dp, Color.White.copy(alpha = 0.40f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (hasLocalArea) {

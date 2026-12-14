@@ -273,13 +273,13 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             state = state,
             viewModel = viewModel,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 22.dp),
-            editShape = RoundedCornerShape(22.dp),
+            editShape = RoundedCornerShape(20.dp),
         ) {
-            val insetShape = RoundedCornerShape(22.dp)
+            val insetShape = RoundedCornerShape(20.dp)
             Box(
                 Modifier
-                    .width(512.dp)
-                    .height(288.dp)
+                    .width(460.dp)
+                    .height(258.dp)
                     .clip(insetShape)
                     .background(Color(0xFF0A141D))
                     .clickable(enabled = !state.layoutEditing) {
@@ -292,7 +292,7 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
                         receiver = insetReceiver,
                         inset = true,
                         fitImage = false,
-                        cornerRadiusDp = 22f,
+                        cornerRadiusDp = 20f,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -306,7 +306,7 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
                     Modifier
                         .matchParentSize()
                         .border(
-                            1.8.dp,
+                            1.6.dp,
                             Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.12f))),
                             insetShape,
                         )
@@ -347,7 +347,7 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
         if (!state.layoutEditing) {
             state.statusBanner?.let { banner ->
                 GlassBox(
-                    Modifier.align(Alignment.TopCenter).padding(top = 326.dp),
+                    Modifier.align(Alignment.TopCenter).padding(top = 296.dp),
                     radiusDp = 12f,
                     opacity = 0.88f,
                 ) {
@@ -492,7 +492,7 @@ private fun TelemetryPill(
     valueColor: Color = TextPrimary,
     icon: @Composable () -> Unit,
 ) {
-    GlassBox(Modifier.width(250.dp).height(42.dp), radiusDp = 15f, opacity = opacity, contentAlignment = Alignment.CenterStart) {
+    GlassBox(Modifier.width(268.dp).height(44.dp), radiusDp = 15f, opacity = opacity, contentAlignment = Alignment.CenterStart) {
         Row(
             Modifier.fillMaxSize().padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -507,7 +507,7 @@ private fun TelemetryPill(
 
 @Composable
 private fun CameraSegmentToggle(rearMain: Boolean, opacity: Float, onSelect: (Boolean) -> Unit) {
-    GlassBox(Modifier.width(250.dp).height(48.dp), radiusDp = 16f, opacity = opacity) {
+    GlassBox(Modifier.width(268.dp).height(48.dp), radiusDp = 16f, opacity = opacity) {
         Row(Modifier.fillMaxSize().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(false to "Front view", true to "Rear view").forEach { (isRear, title) ->
                 val active = rearMain == isRear
@@ -697,121 +697,98 @@ private fun HoldToBrakeControl(braking: Boolean, enabled: Boolean, opacity: Floa
 
 @Composable
 private fun DiagnosticsContent(state: HelmState) {
-    val cpuFrac = ((state.piCpuPct ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f)
-    val memFrac = if (state.piMemUsedMb != null && state.piMemTotalMb != null && state.piMemTotalMb > 0) {
-        (state.piMemUsedMb.toFloat() / state.piMemTotalMb.toFloat()).coerceIn(0f, 1f)
-    } else 0f
-    val gnssOk = state.location != null
-    val gnssSearching = !gnssOk && state.gnssSatsInView > 0
+    val memText = if (state.piMemUsedMb != null && state.piMemTotalMb != null) {
+        "${state.piMemUsedMb} / ${state.piMemTotalMb} MB"
+    } else "—"
+    val gnssStatusColor = when {
+        state.location != null -> Mint
+        state.gnssSatsInView > 0 -> Amber
+        else -> TextMuted
+    }
+    val linkStatus = if (state.connected) "Connected" else if (state.frontFeed.live || state.rearFeed.live) "Video only" else "Offline"
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CameraDiagCard("Front camera", state.frontFeed, Modifier.weight(1f))
-            CameraDiagCard("Rear camera", state.rearFeed, Modifier.weight(1f))
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Cameras
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("CAMERAS", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.9.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                CameraDiagColumn("Front", state.frontFeed, Modifier.weight(1f))
+                Box(Modifier.width(1.dp).height(76.dp).background(CardBorder.copy(alpha = 0.65f)))
+                CameraDiagColumn("Rear", state.rearFeed, Modifier.weight(1f))
+            }
         }
 
-        // Raspberry Pi 5 Hardware with visual load bars
-        val cardShape = RoundedCornerShape(14.dp)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(cardShape)
-                .background(SubCardSurface.copy(alpha = 0.70f))
-                .border(1.dp, CardBorder, cardShape)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Raspberry Pi 5", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                StatusBadge(if (state.temperatureC != null) "Online" else "Waiting", state.temperatureC != null)
+        HorizontalDivider(color = CardBorder.copy(alpha = 0.65f))
+
+        // Onboard System
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("SYSTEM", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.9.sp)
+                Text(
+                    if (state.temperatureC != null) "Online" else "Waiting",
+                    color = if (state.temperatureC != null) Mint else Amber,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
             }
-            MetricBarRow(
-                label = "CPU load",
-                value = state.piCpuPct?.let { String.format(Locale.US, "%.0f%%", it) } ?: "—",
-                fraction = cpuFrac,
-                accent = if (cpuFrac > 0.80f) Amber else Mint,
-            )
-            MetricBarRow(
-                label = "Memory",
-                value = if (state.piMemUsedMb != null && state.piMemTotalMb != null) "${state.piMemUsedMb} / ${state.piMemTotalMb} MB" else "—",
-                fraction = memFrac,
-                accent = Mint,
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    DiagKv("CPU", state.piCpuPct?.let { String.format(Locale.US, "%.0f%%", it) } ?: "—")
                     DiagKv("Temperature", state.temperatureC?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—")
+                    DiagKv("Decoder", state.frontFeed.decoder.substringAfterLast('.'))
                 }
-                Box(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    DiagKv("Memory", memText)
                     DiagKv("Watchdog", if (state.watchdogOk) "Active" else "Idle")
+                    DiagKv("Drive output", "Dry run")
                 }
             }
-            DiagKv("Video decoder", state.frontFeed.decoder)
         }
 
-        // GNSS / RTK & Link
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DiagSectionCard(
-                title = "GNSS / RTK",
-                status = state.location?.badgeText ?: state.gnssLabel,
-                statusOk = gnssOk,
-                statusAccent = if (gnssOk) Mint else if (gnssSearching) Amber else TextMuted,
-                rows = listOf(
-                    "Satellites" to "${state.gnssSatellites} used · ${state.gnssSatsInView} in view",
-                    "Source" to (state.gnssSource ?: "Unplugged"),
-                    "Position" to (state.location?.let { String.format(Locale.US, "%.5f, %.5f", it.latitude, it.longitude) } ?: "Waiting for sky lock"),
-                ),
-                modifier = Modifier.weight(1f),
-            )
-            DiagSectionCard(
-                title = "Viewer link",
-                status = if (state.connected) "Connected" else if (state.frontFeed.live || state.rearFeed.live) "Video only" else "Offline",
-                statusOk = state.connected || state.frontFeed.live,
-                rows = listOf(
-                    "Transport" to "WebRTC / WHEP",
-                    "Round trip" to (state.linkRttMs?.let { "$it ms" } ?: "—"),
-                    "Motor mode" to "Dry run",
-                ),
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
+        HorizontalDivider(color = CardBorder.copy(alpha = 0.65f))
 
-@Composable
-private fun MetricBarRow(label: String, value: String, fraction: Float, accent: Color) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        DiagKv(label, value)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(Color(0xFF0B141C))
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth(fraction.coerceIn(0.02f, 1f))
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(accent)
-            )
+        // Link & GNSS
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("LINK & GNSS", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.9.sp)
+                Text(
+                    linkStatus,
+                    color = if (state.connected) Mint else Amber,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    DiagKv("Round trip", state.linkRttMs?.let { "$it ms" } ?: "—")
+                    DiagKv("Video transport", "WebRTC / WHEP")
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    DiagKv(
+                        "GNSS",
+                        state.location?.badgeText ?: state.gnssLabel,
+                        valueColor = gnssStatusColor,
+                    )
+                    DiagKv("Satellites", "${state.gnssSatellites} used · ${state.gnssSatsInView} view")
+                }
+            }
+            if (state.location != null) {
+                DiagKv("Coordinates", String.format(Locale.US, "%.6f, %.6f", state.location.latitude, state.location.longitude))
+            }
         }
     }
 }
 
 @Composable
-private fun StatusBadge(text: String, ok: Boolean, accent: Color = if (ok) Mint else Amber) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(accent.copy(alpha = 0.16f))
-            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
-            .padding(horizontal = 9.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
-        Text(text, color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+private fun CameraDiagColumn(title: String, feed: FeedStatus, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(feed.phase, color = if (feed.live) Mint else Amber, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+        DiagKv("Rate", if (feed.live) "${feed.fps} fps" else "0 fps")
+        DiagKv("Bitrate", if (feed.live) "${feed.kbps} kb/s" else "0 kb/s")
+        DiagKv("Size", if (feed.width > 0) "${feed.width}×${feed.height}" else "—")
     }
 }
 
@@ -827,17 +804,16 @@ private fun FloatingDiagnosticsCard(
     val density = LocalDensity.current.density
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val cardW = if (compact) 460.dp else 490.dp
+        val cardW = if (compact) 430.dp else 440.dp
         val maxX = ((maxWidth - cardW - 12.dp).value * density).coerceAtLeast(24f)
-        val maxY = ((maxHeight - (if (compact) 84.dp else 460.dp)).value * density).coerceAtLeast(24f)
-        val shape = RoundedCornerShape(20.dp)
-        val alpha = (glassOpacity + 0.14f).coerceIn(0.38f, 0.96f)
+        val maxY = ((maxHeight - (if (compact) 80.dp else 360.dp)).value * density).coerceAtLeast(24f)
+        val shape = RoundedCornerShape(18.dp)
+        val alpha = (glassOpacity + 0.14f).coerceIn(0.42f, 0.96f)
 
         Column(
             Modifier
                 .offset { IntOffset(offsetX.coerceIn(12f, maxX).roundToInt(), offsetY.coerceIn(12f, maxY).roundToInt()) }
                 .width(cardW)
-                .heightIn(max = 620.dp)
                 .clip(shape)
                 .background(
                     Brush.verticalGradient(
@@ -848,7 +824,7 @@ private fun FloatingDiagnosticsCard(
                     )
                 )
                 .border(
-                    1.3.dp,
+                    1.2.dp,
                     Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))),
                     shape,
                 )
@@ -859,54 +835,42 @@ private fun FloatingDiagnosticsCard(
                         offsetY = (offsetY + drag.y).coerceIn(12f, maxY)
                     }
                 }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Centered drag handle pill
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(Modifier.width(42.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)))
+                Box(Modifier.width(36.dp).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.24f)))
             }
 
-            // Header bar with Compact/Expand toggle & Close button
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PulseIcon(Modifier.size(18.dp), Mint)
-                Text("Diagnostics", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(SubCardSurface.copy(alpha = 0.85f))
-                        .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
-                        .clickable { compact = !compact }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(if (compact) "Expand" else "Compact", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Box(
-                    Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(SubCardSurface.copy(alpha = 0.85f))
-                        .border(1.dp, CardBorder, CircleShape)
-                        .clickable(onClick = onClose),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("✕", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Diagnostics", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(
+                    if (compact) "Expand" else "Compact",
+                    color = Mint,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable { compact = !compact }.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+                Text(
+                    "✕",
+                    color = TextMuted,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable(onClick = onClose).padding(horizontal = 4.dp, vertical = 2.dp),
+                )
             }
 
             if (compact) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    CompactStat("F", "${state.frontFeed.fps} fps", state.frontFeed.live)
-                    CompactStat("R", "${state.rearFeed.fps} fps", state.rearFeed.live)
+                    CompactStat("FRONT", "${state.frontFeed.fps} fps", state.frontFeed.live)
+                    CompactStat("REAR", "${state.rearFeed.fps} fps", state.rearFeed.live)
                     CompactStat("CPU", state.piCpuPct?.let { "${it.roundToInt()}%" } ?: "—", true)
                     CompactStat("TEMP", state.temperatureC?.let { "${it.roundToInt()}°C" } ?: "—", true)
                     CompactStat("PING", state.linkRttMs?.let { "${it}ms" } ?: "—", state.connected)
-                    CompactStat("GNSS", if (state.location != null) "FIX" else "${state.gnssSatsInView}sat", state.location != null)
+                    CompactStat("GNSS", if (state.location != null) "FIX" else "${state.gnssSatsInView} sat", state.location != null)
                 }
             } else {
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    DiagnosticsContent(state)
-                }
+                DiagnosticsContent(state)
             }
         }
     }
@@ -915,76 +879,25 @@ private fun FloatingDiagnosticsCard(
 @Composable
 private fun CompactStat(label: String, value: String, ok: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-        Text(value, color = if (ok) Mint else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
+        Text(value, color = if (ok) TextPrimary else Amber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun CameraDiagCard(title: String, feed: FeedStatus, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        modifier
-            .clip(shape)
-            .background(SubCardSurface.copy(alpha = 0.70f))
-            .border(1.dp, CardBorder, shape)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CameraIcon(Modifier.size(14.dp), TextPrimary)
-                Text(title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-            StatusBadge(feed.phase, feed.live)
-        }
-        DiagKv("Frame rate", if (feed.live) "${feed.fps} fps" else "0 fps")
-        DiagKv("Bitrate", if (feed.live) "${feed.kbps} kb/s" else "0 kb/s")
-        DiagKv("Resolution", if (feed.width > 0) "${feed.width}×${feed.height}" else "—")
-    }
-}
-
-@Composable
-private fun DiagSectionCard(
-    title: String,
-    status: String,
-    statusOk: Boolean,
-    rows: List<Pair<String, String>>,
-    modifier: Modifier = Modifier,
-    statusAccent: Color = if (statusOk) Mint else Amber,
-) {
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(SubCardSurface.copy(alpha = 0.70f))
-            .border(1.dp, CardBorder, shape)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            StatusBadge(status, statusOk, statusAccent)
-        }
-        rows.forEach { (k, v) -> DiagKv(k, v) }
-    }
-}
-
-@Composable
-private fun DiagKv(label: String, value: String) {
+private fun DiagKv(label: String, value: String, valueColor: Color = TextPrimary) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = TextMuted, fontSize = 12.sp, maxLines = 1)
         Spacer(Modifier.width(8.dp))
-        Text(value, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+        Text(value, color = valueColor, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
     }
 }
 
 private enum class SettingsTab(val label: String, val subtitle: String) {
-    Connections("Connections", "Vehicle TLS API, camera WHEP feeds, and session token"),
-    Overlay("Overlay & Map", "HUD positions, glass transparency, and map layers"),
-    Controls("Controls", "Speed clamps, camera framing, and operator feedback"),
-    Diagnostics("Diagnostics", "Live streams, Raspberry Pi 5 load, and GNSS status"),
+    Connections("Connections", "Vehicle endpoints, camera feeds, and session token"),
+    Overlay("Overlay & Map", "HUD positions, glass opacity, and map layers"),
+    Controls("Controls", "Speed limits, camera framing, and feedback"),
+    Diagnostics("Diagnostics", "Video streams, onboard system, and GNSS"),
 }
 
 @Composable
@@ -1005,9 +918,9 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
     ) {
         Row(
             Modifier
-                .width(820.dp)
-                .fillMaxHeight(0.84f)
-                .clip(RoundedCornerShape(24.dp))
+                .width(800.dp)
+                .fillMaxHeight(0.82f)
+                .clip(RoundedCornerShape(22.dp))
                 .background(
                     Brush.verticalGradient(
                         listOf(
@@ -1016,85 +929,78 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                         )
                     )
                 )
-                .border(1.3.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))), RoundedCornerShape(24.dp))
+                .border(1.2.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))), RoundedCornerShape(22.dp))
                 .clickable(enabled = false) {},
         ) {
             // Left navigation rail
             Column(
                 Modifier
-                    .width(210.dp)
+                    .width(204.dp)
                     .fillMaxHeight()
                     .background(Color(0xFF09121A).copy(alpha = (panelAlpha * 0.85f).coerceIn(0.35f, 0.92f)))
                     .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                    Text("Helm", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp)
-                    Text("Cockpit Settings", color = TextMuted, fontSize = 12.sp)
+                    Text("Settings", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Helm", color = TextMuted, fontSize = 12.sp)
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
 
                 SettingsTab.entries.forEach { tab ->
                     val selected = activeTab == tab
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) Mint.copy(alpha = 0.16f) else Color.Transparent)
-                            .border(1.dp, if (selected) Mint.copy(alpha = 0.55f) else Color.Transparent, RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) Color.White.copy(alpha = 0.10f) else Color.Transparent)
                             .clickable { activeTab = tab }
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Box(
                             Modifier
                                 .width(3.dp)
-                                .height(16.dp)
+                                .height(15.dp)
                                 .clip(CircleShape)
                                 .background(if (selected) Mint else Color.Transparent)
                         )
                         Text(
                             tab.label,
-                            color = if (selected) Mint else TextPrimary.copy(alpha = 0.85f),
+                            color = if (selected) TextPrimary else TextMuted,
                             fontSize = 14.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         )
                     }
                 }
 
                 Spacer(Modifier.weight(1f))
 
-                // Live Pi 5 summary pill at bottom of rail
+                // Subtle vehicle connection footer (no hardware brand name)
+                val liveCount = (if (state.frontFeed.live) 1 else 0) + (if (state.rearFeed.live) 1 else 0)
                 Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(SubCardSurface.copy(alpha = 0.8f))
-                        .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    val liveCount = (if (state.frontFeed.live) 1 else 0) + (if (state.rearFeed.live) 1 else 0)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(if (state.connected) Mint else Amber))
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (state.connected) Mint else Amber))
                         Text(
-                            if (state.connected) "Pi 5 Connected" else "Connecting",
+                            if (state.connected) "Vehicle online" else "Connecting",
                             color = TextPrimary,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                         )
                     }
                     Text(
-                        "$liveCount/2 cameras · ${state.linkRttMs?.let { "${it} ms" } ?: "—"}",
+                        "$liveCount/2 feeds · ${state.linkRttMs?.let { "$it ms" } ?: "—"}",
                         color = TextMuted,
                         fontSize = 11.sp,
                     )
                 }
             }
 
-            // Vertical divider
-            Box(Modifier.width(1.dp).fillMaxHeight().background(CardBorder))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(CardBorder.copy(alpha = 0.7f)))
 
             // Right detail pane
             Column(
@@ -1104,10 +1010,9 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                     .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                // Pane header
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text(activeTab.label, color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text(activeTab.label, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         Text(activeTab.subtitle, color = TextMuted, fontSize = 12.sp)
                     }
                     if (activeTab == SettingsTab.Diagnostics) {
@@ -1115,22 +1020,17 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                             Text("Float over video")
                         }
                     }
-                    Box(
-                        Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(SubCardSurface)
-                            .border(1.dp, CardBorder, CircleShape)
-                            .clickable { viewModel.setSettingsOpen(false) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("✕", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Text(
+                        "✕",
+                        color = TextMuted,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { viewModel.setSettingsOpen(false) }.padding(6.dp),
+                    )
                 }
 
-                HorizontalDivider(color = CardBorder)
+                HorizontalDivider(color = CardBorder.copy(alpha = 0.7f))
 
-                // Scrollable body
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1142,7 +1042,7 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                                     OutlinedTextField(
                                         quickHost,
                                         { quickHost = it },
-                                        label = { Text("Host or IP (e.g. raspberrypi.local)") },
+                                        label = { Text("Host or IP (e.g. 192.0.2.10)") },
                                         singleLine = true,
                                         modifier = Modifier.weight(1f),
                                     )
@@ -1402,25 +1302,6 @@ private fun CameraIcon(modifier: Modifier = Modifier, tint: Color = TextPrimary)
         val w = size.width; val h = size.height
         drawRoundRect(tint, Offset(1f, h * 0.22f), Size(w * 0.66f, h * 0.56f), CornerRadius(3f, 3f), style = Stroke(1.8f))
         drawPath(Path().apply { moveTo(w * 0.68f, h * 0.42f); lineTo(w * 0.94f, h * 0.25f); lineTo(w * 0.94f, h * 0.75f); lineTo(w * 0.68f, h * 0.58f); close() }, tint, style = Stroke(1.8f, join = StrokeJoin.Round))
-    }
-}
-
-@Composable
-private fun PulseIcon(modifier: Modifier = Modifier, tint: Color = TextPrimary) {
-    Canvas(modifier) {
-        val w = size.width; val h = size.height
-        drawPath(
-            Path().apply {
-                moveTo(w * 0.08f, h * 0.52f)
-                lineTo(w * 0.30f, h * 0.52f)
-                lineTo(w * 0.44f, h * 0.18f)
-                lineTo(w * 0.60f, h * 0.84f)
-                lineTo(w * 0.74f, h * 0.52f)
-                lineTo(w * 0.92f, h * 0.52f)
-            },
-            tint,
-            style = Stroke(width = 2.2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
     }
 }
 
