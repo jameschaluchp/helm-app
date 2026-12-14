@@ -273,13 +273,13 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             state = state,
             viewModel = viewModel,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 22.dp),
-            editShape = RoundedCornerShape(20.dp),
+            editShape = RoundedCornerShape(22.dp),
         ) {
-            val insetShape = RoundedCornerShape(20.dp)
+            val insetShape = RoundedCornerShape(22.dp)
             Box(
                 Modifier
-                    .width(424.dp)
-                    .height(238.dp)
+                    .width(512.dp)
+                    .height(288.dp)
                     .clip(insetShape)
                     .background(Color(0xFF0A141D))
                     .clickable(enabled = !state.layoutEditing) {
@@ -292,7 +292,7 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
                         receiver = insetReceiver,
                         inset = true,
                         fitImage = false,
-                        cornerRadiusDp = 20f,
+                        cornerRadiusDp = 22f,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -306,7 +306,7 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
                     Modifier
                         .matchParentSize()
                         .border(
-                            1.6.dp,
+                            1.8.dp,
                             Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.12f))),
                             insetShape,
                         )
@@ -347,7 +347,7 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
         if (!state.layoutEditing) {
             state.statusBanner?.let { banner ->
                 GlassBox(
-                    Modifier.align(Alignment.TopCenter).padding(top = 274.dp),
+                    Modifier.align(Alignment.TopCenter).padding(top = 326.dp),
                     radiusDp = 12f,
                     opacity = 0.88f,
                 ) {
@@ -690,40 +690,121 @@ private fun HoldToBrakeControl(braking: Boolean, enabled: Boolean, opacity: Floa
 
 @Composable
 private fun DiagnosticsContent(state: HelmState) {
-    val piLoadText = buildString {
-        state.piCpuPct?.let { append(String.format(Locale.US, "%.0f%% CPU", it)) }
-        if (state.piMemUsedMb != null && state.piMemTotalMb != null) {
-            if (isNotEmpty()) append(" · ")
-            append("${state.piMemUsedMb}/${state.piMemTotalMb} MB")
-        }
-    }.ifBlank { "—" }
+    val cpuFrac = ((state.piCpuPct ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f)
+    val memFrac = if (state.piMemUsedMb != null && state.piMemTotalMb != null && state.piMemTotalMb > 0) {
+        (state.piMemUsedMb.toFloat() / state.piMemTotalMb.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val gnssOk = state.location != null
+    val gnssSearching = !gnssOk && state.gnssSatsInView > 0
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CameraDiagCard("Front camera", state.frontFeed, Modifier.weight(1f))
             CameraDiagCard("Rear camera", state.rearFeed, Modifier.weight(1f))
         }
-        DiagSectionCard(
-            title = "Viewer connection",
-            status = if (state.connected) "Connected" else if (state.frontFeed.live || state.rearFeed.live) "Video only" else "Offline",
-            statusOk = state.connected || state.frontFeed.live,
-            rows = listOf(
-                "Video transport" to "WebRTC / WHEP",
-                "Network round trip" to (state.linkRttMs?.let { "$it ms" } ?: "—"),
-                "Motor watchdog" to if (state.watchdogOk) "Active" else "Idle / Stopped",
-            ),
-        )
-        DiagSectionCard(
-            title = "Raspberry Pi 5",
-            status = if (state.temperatureC != null) "Online" else "Waiting",
-            statusOk = state.temperatureC != null,
-            rows = listOf(
-                "CPU / Memory" to piLoadText,
-                "Temperature" to (state.temperatureC?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—"),
-                "Front decoder" to state.frontFeed.decoder,
-                "GNSS" to (state.location?.badgeText ?: "${state.gnssLabel} (${state.gnssSatellites} sats)"),
-            ),
-        )
+
+        // Raspberry Pi 5 Hardware with visual load bars
+        val cardShape = RoundedCornerShape(14.dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(SubCardSurface.copy(alpha = 0.88f))
+                .border(1.dp, CardBorder, cardShape)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Raspberry Pi 5", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                StatusBadge(if (state.temperatureC != null) "Online" else "Waiting", state.temperatureC != null)
+            }
+            MetricBarRow(
+                label = "CPU load",
+                value = state.piCpuPct?.let { String.format(Locale.US, "%.0f%%", it) } ?: "—",
+                fraction = cpuFrac,
+                accent = if (cpuFrac > 0.80f) Amber else Mint,
+            )
+            MetricBarRow(
+                label = "Memory",
+                value = if (state.piMemUsedMb != null && state.piMemTotalMb != null) "${state.piMemUsedMb} / ${state.piMemTotalMb} MB" else "—",
+                fraction = memFrac,
+                accent = Mint,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(Modifier.weight(1f)) {
+                    DiagKv("Temperature", state.temperatureC?.let { String.format(Locale.US, "%.1f °C", it) } ?: "—")
+                }
+                Box(Modifier.weight(1f)) {
+                    DiagKv("Watchdog", if (state.watchdogOk) "Active" else "Idle")
+                }
+            }
+            DiagKv("Video decoder", state.frontFeed.decoder)
+        }
+
+        // GNSS / RTK & Link
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DiagSectionCard(
+                title = "GNSS / RTK",
+                status = state.location?.badgeText ?: state.gnssLabel,
+                statusOk = gnssOk,
+                statusAccent = if (gnssOk) Mint else if (gnssSearching) Amber else TextMuted,
+                rows = listOf(
+                    "Satellites" to "${state.gnssSatellites} used · ${state.gnssSatsInView} in view",
+                    "Source" to (state.gnssSource ?: "Unplugged"),
+                    "Position" to (state.location?.let { String.format(Locale.US, "%.5f, %.5f", it.latitude, it.longitude) } ?: "Waiting for sky lock"),
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            DiagSectionCard(
+                title = "Viewer link",
+                status = if (state.connected) "Connected" else if (state.frontFeed.live || state.rearFeed.live) "Video only" else "Offline",
+                statusOk = state.connected || state.frontFeed.live,
+                rows = listOf(
+                    "Transport" to "WebRTC / WHEP",
+                    "Round trip" to (state.linkRttMs?.let { "$it ms" } ?: "—"),
+                    "Motor mode" to "Dry run",
+                ),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricBarRow(label: String, value: String, fraction: Float, accent: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        DiagKv(label, value)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color(0xFF0B141C))
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(fraction.coerceIn(0.02f, 1f))
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(accent)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusBadge(text: String, ok: Boolean, accent: Color = if (ok) Mint else Amber) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(accent.copy(alpha = 0.16f))
+            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
+        Text(text, color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -734,45 +815,118 @@ private fun FloatingDiagnosticsCard(
     onGlassChange: (Float) -> Unit,
     onClose: () -> Unit,
 ) {
-    var offsetX by remember { mutableFloatStateOf(260f) }
-    var offsetY by remember { mutableFloatStateOf(28f) }
-    val shape = RoundedCornerShape(20.dp)
+    var compact by remember { mutableStateOf(false) }
+    var offsetX by remember { mutableFloatStateOf(300f) }
+    var offsetY by remember { mutableFloatStateOf(36f) }
+    val density = LocalDensity.current.density
 
-    Column(
-        Modifier
-            .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
-            .width(420.dp)
-            .heightIn(max = 520.dp)
-            .clip(shape)
-            .background(Color(0xFF0D171F).copy(alpha = (glassOpacity + 0.14f).coerceIn(0.30f, 0.96f)))
-            .border(1.4.dp, CardBorder, shape)
-            .pointerInput(Unit) {
-                detectDragGestures { change, drag ->
-                    change.consume()
-                    offsetX = (offsetX + drag.x).coerceIn(12f, 820f)
-                    offsetY = (offsetY + drag.y).coerceIn(12f, 260f)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val cardW = if (compact) 460.dp else 480.dp
+        val maxX = ((maxWidth - cardW - 12.dp).value * density).coerceAtLeast(24f)
+        val maxY = ((maxHeight - (if (compact) 84.dp else 420.dp)).value * density).coerceAtLeast(24f)
+        val shape = RoundedCornerShape(20.dp)
+        val alpha = (glassOpacity + 0.14f).coerceIn(0.32f, 0.96f)
+
+        Column(
+            Modifier
+                .offset { IntOffset(offsetX.coerceIn(12f, maxX).roundToInt(), offsetY.coerceIn(12f, maxY).roundToInt()) }
+                .width(cardW)
+                .heightIn(max = 560.dp)
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF142430).copy(alpha = alpha),
+                            Color(0xFF0A141C).copy(alpha = (alpha + 0.04f).coerceAtMost(0.98f)),
+                        )
+                    )
+                )
+                .border(
+                    1.4.dp,
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), CardBorder)),
+                    shape,
+                )
+                .pointerInput(maxX, maxY) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        offsetX = (offsetX + drag.x).coerceIn(12f, maxX)
+                        offsetY = (offsetY + drag.y).coerceIn(12f, maxY)
+                    }
+                }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Centered drag handle pill
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(42.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)))
+            }
+
+            // Header bar with Compact/Expand toggle & Close button
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PulseIcon(Modifier.size(18.dp), Mint)
+                Text("Diagnostics", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SubCardSurface)
+                        .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
+                        .clickable { compact = !compact }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(if (compact) "Expand" else "Compact", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(SubCardSurface)
+                        .clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("✕", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PulseIcon(Modifier.size(20.dp), Mint)
-            Text("Diagnostics", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text("✕", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onClose).padding(6.dp))
+
+            if (compact) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    CompactStat("F", "${state.frontFeed.fps} fps", state.frontFeed.live)
+                    CompactStat("R", "${state.rearFeed.fps} fps", state.rearFeed.live)
+                    CompactStat("CPU", state.piCpuPct?.let { "${it.roundToInt()}%" } ?: "—", true)
+                    CompactStat("TEMP", state.temperatureC?.let { "${it.roundToInt()}°C" } ?: "—", true)
+                    CompactStat("PING", state.linkRttMs?.let { "${it}ms" } ?: "—", state.connected)
+                    CompactStat("GNSS", if (state.location != null) "FIX" else "${state.gnssSatsInView}sat", state.location != null)
+                }
+            } else {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    DiagnosticsContent(state)
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF0A141C).copy(alpha = 0.65f))
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("Opacity ${(glassOpacity * 100).roundToInt()}%", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    Slider(
+                        value = glassOpacity,
+                        onValueChange = onGlassChange,
+                        valueRange = 0.25f..0.95f,
+                        modifier = Modifier.weight(1f).height(26.dp),
+                    )
+                }
+            }
         }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            DiagnosticsContent(state)
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Glass ${(glassOpacity * 100).roundToInt()}%", color = TextMuted, fontSize = 12.sp)
-            Slider(
-                value = glassOpacity,
-                onValueChange = onGlassChange,
-                valueRange = 0.25f..0.95f,
-                modifier = Modifier.weight(1f).height(26.dp),
-            )
-        }
+    }
+}
+
+@Composable
+private fun CompactStat(label: String, value: String, ok: Boolean) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+        Text(value, color = if (ok) Mint else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -782,37 +936,46 @@ private fun CameraDiagCard(title: String, feed: FeedStatus, modifier: Modifier =
     Column(
         modifier
             .clip(shape)
-            .background(SubCardSurface.copy(alpha = 0.85f))
+            .background(SubCardSurface.copy(alpha = 0.88f))
             .border(1.dp, CardBorder, shape)
             .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            CameraIcon(Modifier.size(14.dp), TextPrimary)
-            Text(title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CameraIcon(Modifier.size(14.dp), TextPrimary)
+                Text(title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            StatusBadge(feed.phase, feed.live)
         }
-        Text(feed.phase, color = if (feed.live) Mint else Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        DiagKv("Received", if (feed.live) "${feed.fps} fps" else "0 fps")
+        DiagKv("Frame rate", if (feed.live) "${feed.fps} fps" else "0 fps")
         DiagKv("Bitrate", if (feed.live) "${feed.kbps} kb/s" else "0 kb/s")
         DiagKv("Resolution", if (feed.width > 0) "${feed.width}×${feed.height}" else "—")
     }
 }
 
 @Composable
-private fun DiagSectionCard(title: String, status: String, statusOk: Boolean, rows: List<Pair<String, String>>) {
+private fun DiagSectionCard(
+    title: String,
+    status: String,
+    statusOk: Boolean,
+    rows: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+    statusAccent: Color = if (statusOk) Mint else Amber,
+) {
     val shape = RoundedCornerShape(14.dp)
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(SubCardSurface.copy(alpha = 0.85f))
+            .background(SubCardSurface.copy(alpha = 0.88f))
             .border(1.dp, CardBorder, shape)
             .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(status, color = if (statusOk) Mint else Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            StatusBadge(status, statusOk, statusAccent)
         }
         rows.forEach { (k, v) -> DiagKv(k, v) }
     }
@@ -820,18 +983,18 @@ private fun DiagSectionCard(title: String, status: String, statusOk: Boolean, ro
 
 @Composable
 private fun DiagKv(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = TextMuted, fontSize = 12.sp, maxLines = 1)
         Spacer(Modifier.width(8.dp))
         Text(value, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
     }
 }
 
-private enum class SettingsTab(val label: String) {
-    Connections("Connections"),
-    Overlay("Overlay"),
-    Controls("Controls"),
-    Diagnostics("Diagnostics"),
+private enum class SettingsTab(val label: String, val subtitle: String) {
+    Connections("Connections", "Vehicle TLS API, camera WHEP feeds, and session token"),
+    Overlay("Overlay & Map", "HUD positions, glass transparency, and map layers"),
+    Controls("Controls", "Speed clamps, camera framing, and operator feedback"),
+    Diagnostics("Diagnostics", "Live streams, Raspberry Pi 5 load, and GNSS status"),
 }
 
 @Composable
@@ -845,203 +1008,321 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
     var showToken by remember { mutableStateOf(false) }
 
     Box(
-        Modifier.fillMaxSize().background(Color(0xA6000000)).clickable { viewModel.setSettingsOpen(false) },
+        Modifier.fillMaxSize().background(Color(0xAD040A0F)).clickable { viewModel.setSettingsOpen(false) },
         contentAlignment = Alignment.Center,
     ) {
-        Column(
+        Row(
             Modifier
-                .width(620.dp)
-                .fillMaxHeight(0.88f)
-                .clip(RoundedCornerShape(22.dp))
+                .width(820.dp)
+                .fillMaxHeight(0.84f)
+                .clip(RoundedCornerShape(24.dp))
                 .background(PanelSurface)
-                .border(1.2.dp, CardBorder, RoundedCornerShape(22.dp))
-                .clickable(enabled = false) {}
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .border(1.4.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.25f), CardBorder)), RoundedCornerShape(24.dp))
+                .clickable(enabled = false) {},
         ) {
-            // Header
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Settings", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("✕", color = TextMuted, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { viewModel.setSettingsOpen(false) }.padding(6.dp))
-            }
+            // Left navigation rail
+            Column(
+                Modifier
+                    .width(210.dp)
+                    .fillMaxHeight()
+                    .background(Color(0xFF0B151E))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+                    Text("Helm", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp)
+                    Text("Cockpit Settings", color = TextMuted, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(6.dp))
 
-            // Tab bar
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SettingsTab.entries.forEach { tab ->
                     val selected = activeTab == tab
-                    Box(
+                    Row(
                         Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) Mint.copy(alpha = 0.22f) else SubCardSurface)
-                            .border(1.dp, if (selected) Mint else CardBorder, RoundedCornerShape(12.dp))
+                            .background(if (selected) Mint.copy(alpha = 0.16f) else Color.Transparent)
+                            .border(1.dp, if (selected) Mint.copy(alpha = 0.55f) else Color.Transparent, RoundedCornerShape(12.dp))
                             .clickable { activeTab = tab }
-                            .padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center,
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(tab.label, color = if (selected) Mint else TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Box(
+                            Modifier
+                                .width(3.dp)
+                                .height(16.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) Mint else Color.Transparent)
+                        )
+                        Text(
+                            tab.label,
+                            color = if (selected) Mint else TextPrimary.copy(alpha = 0.85f),
+                            fontSize = 14.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        )
                     }
+                }
+
+                Spacer(Modifier.weight(1f))
+
+                // Live Pi 5 summary pill at bottom of rail
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SubCardSurface.copy(alpha = 0.8f))
+                        .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val liveCount = (if (state.frontFeed.live) 1 else 0) + (if (state.rearFeed.live) 1 else 0)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(if (state.connected) Mint else Amber))
+                        Text(
+                            if (state.connected) "Pi 5 Connected" else "Connecting",
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Text(
+                        "$liveCount/2 cameras · ${state.linkRttMs?.let { "${it} ms" } ?: "—"}",
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                    )
                 }
             }
 
-            // Tab body
+            // Vertical divider
+            Box(Modifier.width(1.dp).fillMaxHeight().background(CardBorder))
+
+            // Right detail pane
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                when (activeTab) {
-                    SettingsTab.Connections -> {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                quickHost,
-                                { quickHost = it },
-                                label = { Text("Quick Host / IP (e.g. raspberrypi.local)") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            OutlinedButton(onClick = {
-                                val filled = EndpointValidator.fillFromHost(quickHost)
-                                if (filled.hasEndpoints) {
-                                    baseUrl = filled.baseUrl
-                                    front = filled.frontWhepUrl
-                                    rear = filled.rearWhepUrl
-                                }
-                            }) { Text("Fill URLs") }
+                // Pane header
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(activeTab.label, color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text(activeTab.subtitle, color = TextMuted, fontSize = 12.sp)
+                    }
+                    if (activeTab == SettingsTab.Diagnostics) {
+                        OutlinedButton(onClick = { viewModel.setDiagnosticsFloating(true) }) {
+                            Text("Float over video")
                         }
-                        OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("Vehicle HTTPS Base URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(front, { front = it }, label = { Text("Front WHEP URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(rear, { rear = it }, label = { Text("Rear WHEP URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(
-                            token,
-                            { token = it },
-                            label = { Text("Session Bearer Token (memory-only)") },
-                            singleLine = true,
-                            visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                Text(
-                                    if (showToken) "Hide" else "Show",
-                                    color = Mint,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.clickable { showToken = !showToken }.padding(horizontal = 10.dp),
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            Button(onClick = {
-                                viewModel.applyConfig(
-                                    ConnectionConfig(baseUrl.trim(), front.trim(), rear.trim()),
+                    }
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(SubCardSurface)
+                            .border(1.dp, CardBorder, CircleShape)
+                            .clickable { viewModel.setSettingsOpen(false) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("✕", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                HorizontalDivider(color = CardBorder)
+
+                // Scrollable body
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when (activeTab) {
+                        SettingsTab.Connections -> {
+                            SettingsSectionCard("QUICK FILL") {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    OutlinedTextField(
+                                        quickHost,
+                                        { quickHost = it },
+                                        label = { Text("Host or IP (e.g. raspberrypi.local)") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    OutlinedButton(onClick = {
+                                        val filled = EndpointValidator.fillFromHost(quickHost)
+                                        if (filled.hasEndpoints) {
+                                            baseUrl = filled.baseUrl
+                                            front = filled.frontWhepUrl
+                                            rear = filled.rearWhepUrl
+                                        }
+                                    }) { Text("Fill URLs") }
+                                }
+                            }
+
+                            SettingsSectionCard("ENDPOINTS & SESSION AUTH") {
+                                OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("Vehicle HTTPS Base URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(front, { front = it }, label = { Text("Front Camera WHEP URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(rear, { rear = it }, label = { Text("Rear Camera WHEP URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(
                                     token,
+                                    { token = it },
+                                    label = { Text("Session Bearer Token (memory-only)") },
+                                    singleLine = true,
+                                    visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                                    trailingIcon = {
+                                        Text(
+                                            if (showToken) "Hide" else "Show",
+                                            color = Mint,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.clickable { showToken = !showToken }.padding(horizontal = 10.dp),
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
-                                viewModel.setSettingsOpen(false)
-                            }) { Text("Apply & Connect") }
-                        }
-                    }
+                            }
 
-                    SettingsTab.Overlay -> {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(onClick = { viewModel.setLayoutEditing(true) }, modifier = Modifier.weight(1f)) {
-                                Text("Move / resize on screen")
-                            }
-                            OutlinedButton(onClick = viewModel::resetAllOverlays) {
-                                Text("Reset layout")
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { viewModel.setSettingsOpen(false) }) { Text("Cancel") }
+                                Spacer(Modifier.width(8.dp))
+                                Button(onClick = {
+                                    viewModel.applyConfig(
+                                        ConnectionConfig(baseUrl.trim(), front.trim(), rear.trim()),
+                                        token,
+                                    )
+                                    viewModel.setSettingsOpen(false)
+                                }) { Text("Apply & Connect") }
                             }
                         }
-                        Column {
-                            Text("Glass opacity: ${(state.prefs.glassOpacity * 100).roundToInt()}%", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Slider(
-                                value = state.prefs.glassOpacity,
-                                onValueChange = { v -> viewModel.updateHudPrefs { it.copy(glassOpacity = v) } },
-                                valueRange = 0.25f..0.95f,
-                            )
-                        }
-                        HorizontalDivider(color = CardBorder)
-                        Text("Map layer", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MapLayer.entries.forEach { layer ->
-                                val active = state.prefs.mapLayer == layer
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (active) Mint.copy(alpha = 0.22f) else SubCardSurface)
-                                        .border(1.dp, if (active) Mint else CardBorder, RoundedCornerShape(10.dp))
-                                        .clickable { viewModel.updateHudPrefs { it.copy(mapLayer = layer) } }
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(layer.label, color = if (active) Mint else TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+
+                        SettingsTab.Overlay -> {
+                            SettingsSectionCard("ON-SCREEN LAYOUT") {
+                                Text("Drag or resize any HUD element directly over the live video feed. Driving locks while editing.", color = TextMuted, fontSize = 12.sp)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Button(onClick = { viewModel.setLayoutEditing(true) }, modifier = Modifier.weight(1f)) {
+                                        Text("Move / resize on screen")
+                                    }
+                                    OutlinedButton(onClick = viewModel::resetAllOverlays) {
+                                        Text("Reset layout")
+                                    }
+                                }
+                            }
+
+                            SettingsSectionCard("APPEARANCE & MAP LAYER") {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Glass panel opacity", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("${(state.prefs.glassOpacity * 100).roundToInt()}%", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Slider(
+                                    value = state.prefs.glassOpacity,
+                                    onValueChange = { v -> viewModel.updateHudPrefs { it.copy(glassOpacity = v) } },
+                                    valueRange = 0.25f..0.95f,
+                                )
+                                Text("Map layer", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    MapLayer.entries.forEach { layer ->
+                                        val active = state.prefs.mapLayer == layer
+                                        Box(
+                                            Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (active) Mint.copy(alpha = 0.20f) else PanelSurface)
+                                                .border(1.dp, if (active) Mint else CardBorder, RoundedCornerShape(10.dp))
+                                                .clickable { viewModel.updateHudPrefs { it.copy(mapLayer = layer) } }
+                                                .padding(vertical = 9.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(layer.label, color = if (active) Mint else TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                                if (state.prefs.mapLayer == MapLayer.Custom) {
+                                    OutlinedTextField(
+                                        value = state.prefs.customMapStyleUrl,
+                                        onValueChange = { url -> viewModel.updateHudPrefs { it.copy(customMapStyleUrl = url) } },
+                                        label = { Text("Custom HTTPS Map Style URL") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+
+                            SettingsSectionCard("VISIBLE HUD OVERLAYS") {
+                                OverlayId.entries.chunked(2).forEach { pair ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        pair.forEach { id ->
+                                            val item = state.prefs.item(id)
+                                            Row(
+                                                Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(PanelSurface)
+                                                    .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(id.title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    if (id.required) Text("Required", color = TextMuted, fontSize = 10.sp)
+                                                }
+                                                Switch(
+                                                    checked = item.visible,
+                                                    enabled = !id.required,
+                                                    onCheckedChange = { viewModel.toggleOverlayVisible(id) },
+                                                )
+                                            }
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
-                        if (state.prefs.mapLayer == MapLayer.Custom) {
-                            OutlinedTextField(
-                                value = state.prefs.customMapStyleUrl,
-                                onValueChange = { url -> viewModel.updateHudPrefs { it.copy(customMapStyleUrl = url) } },
-                                label = { Text("Custom HTTPS Map Style URL") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        HorizontalDivider(color = CardBorder)
-                        Text("Visible HUD overlays", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        OverlayId.entries.forEach { id ->
-                            val item = state.prefs.item(id)
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column {
-                                    Text(id.title, color = TextPrimary, fontSize = 14.sp)
-                                    if (id.required) Text("Always visible", color = TextMuted, fontSize = 11.sp)
+
+                        SettingsTab.Controls -> {
+                            SettingsSectionCard("SPEED & STEERING LIMITS") {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Max forward speed", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("${String.format(Locale.US, "%.2f", state.prefs.maxLinearMps)} m/s", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
-                                Switch(
-                                    checked = item.visible,
-                                    enabled = !id.required,
-                                    onCheckedChange = { viewModel.toggleOverlayVisible(id) },
+                                Slider(
+                                    value = state.prefs.maxLinearMps,
+                                    onValueChange = { v -> viewModel.updateHudPrefs { it.copy(maxLinearMps = v) } },
+                                    valueRange = 0.2f..1.0f,
+                                )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Max turn rate", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("${String.format(Locale.US, "%.2f", state.prefs.maxAngularRps)} rad/s", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Slider(
+                                    value = state.prefs.maxAngularRps,
+                                    onValueChange = { v -> viewModel.updateHudPrefs { it.copy(maxAngularRps = v) } },
+                                    valueRange = 0.4f..1.5f,
                                 )
                             }
-                        }
-                    }
 
-                    SettingsTab.Controls -> {
-                        Column {
-                            Text("Max forward speed: ${String.format(Locale.US, "%.2f", state.prefs.maxLinearMps)} m/s", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Slider(
-                                value = state.prefs.maxLinearMps,
-                                onValueChange = { v -> viewModel.updateHudPrefs { it.copy(maxLinearMps = v) } },
-                                valueRange = 0.2f..1.0f,
-                            )
-                        }
-                        Column {
-                            Text("Max turn rate: ${String.format(Locale.US, "%.2f", state.prefs.maxAngularRps)} rad/s", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Slider(
-                                value = state.prefs.maxAngularRps,
-                                onValueChange = { v -> viewModel.updateHudPrefs { it.copy(maxAngularRps = v) } },
-                                valueRange = 0.4f..1.5f,
-                            )
-                        }
-                        HorizontalDivider(color = CardBorder)
-                        SettingSwitchRow("Fit full camera frame (no crop)", state.prefs.fitImage) { v ->
-                            viewModel.updateHudPrefs { it.copy(fitImage = v) }
-                        }
-                        SettingSwitchRow("Keep screen awake while driving", state.prefs.keepAwake) { v ->
-                            viewModel.updateHudPrefs { it.copy(keepAwake = v) }
-                        }
-                        SettingSwitchRow("Haptic feedback", state.prefs.haptics) { v ->
-                            viewModel.updateHudPrefs { it.copy(haptics = v) }
-                        }
-                    }
-
-                    SettingsTab.Diagnostics -> {
-                        DiagnosticsContent(state)
-                        Spacer(Modifier.height(4.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            OutlinedButton(onClick = { viewModel.setDiagnosticsFloating(true) }) {
-                                Text("Float over video")
+                            SettingsSectionCard("DISPLAY & OPERATOR FEEDBACK") {
+                                SettingSwitchRow(
+                                    label = "Fit full camera frame",
+                                    helper = "Show full 16:9 image without edge cropping",
+                                    checked = state.prefs.fitImage,
+                                ) { v -> viewModel.updateHudPrefs { it.copy(fitImage = v) } }
+                                HorizontalDivider(color = CardBorder.copy(alpha = 0.6f))
+                                SettingSwitchRow(
+                                    label = "Keep screen awake",
+                                    helper = "Prevent tablet sleep while driving HUD is open",
+                                    checked = state.prefs.keepAwake,
+                                ) { v -> viewModel.updateHudPrefs { it.copy(keepAwake = v) } }
+                                HorizontalDivider(color = CardBorder.copy(alpha = 0.6f))
+                                SettingSwitchRow(
+                                    label = "Haptic feedback",
+                                    helper = "Vibrate on camera switch and hold-to-brake",
+                                    checked = state.prefs.haptics,
+                                ) { v -> viewModel.updateHudPrefs { it.copy(haptics = v) } }
                             }
+                        }
+
+                        SettingsTab.Diagnostics -> {
+                            DiagnosticsContent(state)
                         }
                     }
                 }
@@ -1051,13 +1332,33 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
 }
 
 @Composable
-private fun SettingSwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun SettingsSectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(SubCardSurface.copy(alpha = 0.85f))
+            .border(1.dp, CardBorder, shape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(title, color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        content()
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(label: String, helper: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, color = TextPrimary, fontSize = 14.sp)
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(label, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(helper, color = TextMuted, fontSize = 11.sp)
+        }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

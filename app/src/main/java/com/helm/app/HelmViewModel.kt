@@ -219,6 +219,8 @@ class HelmViewModel : ViewModel() {
                 piMemTotalMb = if (obj.isNull("mem_total_mb")) s.piMemTotalMb else obj.optInt("mem_total_mb"),
                 gnssLabel = if (obj.isNull("gnss_label")) s.gnssLabel else obj.optString("gnss_label", s.gnssLabel),
                 gnssSatellites = if (obj.isNull("gnss_satellites")) s.gnssSatellites else obj.optInt("gnss_satellites", s.gnssSatellites),
+                gnssSatsInView = if (obj.isNull("gnss_sats_in_view")) s.gnssSatsInView else obj.optInt("gnss_sats_in_view", s.gnssSatsInView),
+                gnssSource = if (obj.isNull("gnss_port")) s.gnssSource else obj.optString("gnss_port", "").takeIf { it.isNotBlank() },
                 fault = obj.optString("fault", "none"),
             )
         }

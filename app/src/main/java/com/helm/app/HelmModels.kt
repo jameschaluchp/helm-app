@@ -108,6 +108,8 @@ data class HelmState(
     val location: VehicleLocation? = null,
     val gnssLabel: String = "No GNSS",
     val gnssSatellites: Int = 0,
+    val gnssSatsInView: Int = 0,
+    val gnssSource: String? = null,
     val layoutEditing: Boolean = false,
     val selectedOverlay: OverlayId = OverlayId.RearInset,
     val diagnosticsFloating: Boolean = false,

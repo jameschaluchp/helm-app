@@ -202,27 +202,35 @@ private fun OfflineMapGrid(modifier: Modifier = Modifier, label: String? = null)
 internal fun CircularMapPreview(state: HelmState, onOpenExpanded: () -> Unit) {
     Box(
         Modifier
-            .size(168.dp)
+            .size(214.dp)
             .clip(CircleShape)
             .background(Color(0xFF162734))
-            .border(1.8.dp, Color.White.copy(alpha = 0.40f), CircleShape),
+            .border(2.dp, Color.White.copy(alpha = 0.42f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         HelmMapCanvas(state = state, interactive = false, modifier = Modifier.fillMaxSize())
         // Tap interceptor over non-interactive preview to open expanded map
         Box(Modifier.fillMaxSize().clickable(onClick = onOpenExpanded))
-        val badge = state.location?.badgeText ?: state.gnssLabel.uppercase(Locale.US)
+        val badge = when {
+            state.location != null -> state.location.badgeText
+            state.gnssSatsInView > 0 -> "${state.gnssLabel.uppercase(Locale.US)} · ${state.gnssSatsInView} SATS"
+            else -> state.gnssLabel.uppercase(Locale.US)
+        }
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 10.dp)
-                .background(Color(0xCC0A141D), RoundedCornerShape(8.dp))
-                .padding(horizontal = 9.dp, vertical = 3.dp)
+                .padding(bottom = 12.dp)
+                .background(Color(0xCC0A141D), RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
             Text(
                 badge,
-                color = if (state.location != null) Color(0xFF5EE3BA) else Color(0xFFF2F6F9),
-                fontSize = 10.sp,
+                color = when {
+                    state.location != null -> Color(0xFF5EE3BA)
+                    state.gnssSatsInView > 0 -> Color(0xFFFFC168)
+                    else -> Color(0xFFF2F6F9)
+                },
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )
@@ -300,16 +308,16 @@ internal fun ExpandedMapModal(state: HelmState, viewModel: HelmViewModel) {
                 Text("✕", color = Color(0xFFF2F6F9), fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
 
-            // Live GNSS coordinates pill (bottom-left)
+            // Live GNSS coordinates pill (bottom-right so it never overlaps MapLibre attribution)
             val loc = state.location
-            val gnssSummary = if (loc != null) {
-                "${loc.badgeText} · ${String.format(Locale.US, "%.6f, %.6f", loc.latitude, loc.longitude)} · ${state.gnssSatellites} sats"
-            } else {
-                "${state.gnssLabel} · ${state.gnssSatellites} sats"
+            val gnssSummary = when {
+                loc != null -> "${loc.badgeText} · ${String.format(Locale.US, "%.6f, %.6f", loc.latitude, loc.longitude)} · ${state.gnssSatellites} used / ${state.gnssSatsInView} in view"
+                state.gnssSatsInView > 0 -> "${state.gnssLabel} · ${state.gnssSatsInView} sats in view"
+                else -> "${state.gnssLabel} · 0 sats"
             }
             Box(
                 Modifier
-                    .align(Alignment.BottomStart)
+                    .align(Alignment.BottomEnd)
                     .padding(16.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xD90D171F))
@@ -318,7 +326,11 @@ internal fun ExpandedMapModal(state: HelmState, viewModel: HelmViewModel) {
             ) {
                 Text(
                     gnssSummary,
-                    color = if (loc != null) Color(0xFF5EE3BA) else Color(0xFFF2F6F9),
+                    color = when {
+                        loc != null -> Color(0xFF5EE3BA)
+                        state.gnssSatsInView > 0 -> Color(0xFFFFC168)
+                        else -> Color(0xFFF2F6F9)
+                    },
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
