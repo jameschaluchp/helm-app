@@ -458,7 +458,11 @@ private fun LayoutEditorBar(state: HelmState, viewModel: HelmViewModel, modifier
                     )
                 )
             )
-            .border(1.2.dp, Mint.copy(alpha = 0.75f), RoundedCornerShape(18.dp))
+            .border(
+                1.2.dp,
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))),
+                RoundedCornerShape(18.dp),
+            )
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1033,11 +1037,11 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
 
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     when (activeTab) {
                         SettingsTab.Connections -> {
-                            SettingsSectionCard("QUICK FILL") {
+                            SettingsGroup("QUICK FILL") {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     OutlinedTextField(
                                         quickHost,
@@ -1057,7 +1061,9 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                                 }
                             }
 
-                            SettingsSectionCard("ENDPOINTS & SESSION AUTH") {
+                            HorizontalDivider(color = CardBorder.copy(alpha = 0.65f))
+
+                            SettingsGroup("ENDPOINTS & SESSION AUTH") {
                                 OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("Vehicle HTTPS Base URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                 OutlinedTextField(front, { front = it }, label = { Text("Front Camera WHEP URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                 OutlinedTextField(rear, { rear = it }, label = { Text("Rear Camera WHEP URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -1072,7 +1078,7 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                                             if (showToken) "Hide" else "Show",
                                             color = Mint,
                                             fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontWeight = FontWeight.Medium,
                                             modifier = Modifier.clickable { showToken = !showToken }.padding(horizontal = 10.dp),
                                         )
                                     },
@@ -1094,8 +1100,8 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                         }
 
                         SettingsTab.Overlay -> {
-                            SettingsSectionCard("ON-SCREEN LAYOUT") {
-                                Text("Drag or resize any HUD element directly over the live video feed. Driving locks while editing.", color = TextMuted, fontSize = 12.sp)
+                            SettingsGroup("ON-SCREEN LAYOUT") {
+                                Text("Drag or resize HUD elements directly over live video. Driving locks while editing.", color = TextMuted, fontSize = 12.sp)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Button(onClick = { viewModel.setLayoutEditing(true) }, modifier = Modifier.weight(1f)) {
                                         Text("Move / resize on screen")
@@ -1106,31 +1112,45 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                                 }
                             }
 
-                            SettingsSectionCard("APPEARANCE & MAP LAYER") {
+                            HorizontalDivider(color = CardBorder.copy(alpha = 0.65f))
+
+                            SettingsGroup("APPEARANCE & MAP") {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Glass panel opacity", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("${(state.prefs.glassOpacity * 100).roundToInt()}%", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text("Glass opacity", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text("${(state.prefs.glassOpacity * 100).roundToInt()}%", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
                                 Slider(
                                     value = state.prefs.glassOpacity,
                                     onValueChange = { v -> viewModel.updateHudPrefs { it.copy(glassOpacity = v) } },
                                     valueRange = 0.25f..0.95f,
                                 )
-                                Text("Map layer", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    MapLayer.entries.forEach { layer ->
-                                        val active = state.prefs.mapLayer == layer
-                                        Box(
-                                            Modifier
-                                                .weight(1f)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (active) Mint.copy(alpha = 0.20f) else PanelSurface)
-                                                .border(1.dp, if (active) Mint else CardBorder, RoundedCornerShape(10.dp))
-                                                .clickable { viewModel.updateHudPrefs { it.copy(mapLayer = layer) } }
-                                                .padding(vertical = 9.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(layer.label, color = if (active) Mint else TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Map layer", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Row(
+                                        Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color.White.copy(alpha = 0.06f))
+                                            .border(1.dp, CardBorder.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                                            .padding(3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        MapLayer.entries.forEach { layer ->
+                                            val active = state.prefs.mapLayer == layer
+                                            Box(
+                                                Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(if (active) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+                                                    .clickable { viewModel.updateHudPrefs { it.copy(mapLayer = layer) } }
+                                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    layer.label,
+                                                    color = if (active) TextPrimary else TextMuted,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1145,18 +1165,15 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                                 }
                             }
 
-                            SettingsSectionCard("VISIBLE HUD OVERLAYS") {
+                            HorizontalDivider(color = CardBorder.copy(alpha = 0.65f))
+
+                            SettingsGroup("VISIBLE OVERLAYS") {
                                 OverlayId.entries.chunked(2).forEach { pair ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                                         pair.forEach { id ->
                                             val item = state.prefs.item(id)
                                             Row(
-                                                Modifier
-                                                    .weight(1f)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(PanelSurface)
-                                                    .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
-                                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                                Modifier.weight(1f).padding(vertical = 2.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                             ) {
@@ -1178,10 +1195,10 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                         }
 
                         SettingsTab.Controls -> {
-                            SettingsSectionCard("SPEED & STEERING LIMITS") {
+                            SettingsGroup("LIMITS") {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Max forward speed", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("${String.format(Locale.US, "%.2f", state.prefs.maxLinearMps)} m/s", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text("Max forward speed", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text("${String.format(Locale.US, "%.2f", state.prefs.maxLinearMps)} m/s", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
                                 Slider(
                                     value = state.prefs.maxLinearMps,
@@ -1189,8 +1206,8 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                                     valueRange = 0.2f..1.0f,
                                 )
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Max turn rate", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("${String.format(Locale.US, "%.2f", state.prefs.maxAngularRps)} rad/s", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text("Max turn rate", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text("${String.format(Locale.US, "%.2f", state.prefs.maxAngularRps)} rad/s", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
                                 Slider(
                                     value = state.prefs.maxAngularRps,
@@ -1199,19 +1216,19 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                                 )
                             }
 
-                            SettingsSectionCard("DISPLAY & OPERATOR FEEDBACK") {
+                            HorizontalDivider(color = CardBorder.copy(alpha = 0.65f))
+
+                            SettingsGroup("DISPLAY & FEEDBACK") {
                                 SettingSwitchRow(
                                     label = "Fit full camera frame",
                                     helper = "Show full 16:9 image without edge cropping",
                                     checked = state.prefs.fitImage,
                                 ) { v -> viewModel.updateHudPrefs { it.copy(fitImage = v) } }
-                                HorizontalDivider(color = CardBorder.copy(alpha = 0.6f))
                                 SettingSwitchRow(
                                     label = "Keep screen awake",
                                     helper = "Prevent tablet sleep while driving HUD is open",
                                     checked = state.prefs.keepAwake,
                                 ) { v -> viewModel.updateHudPrefs { it.copy(keepAwake = v) } }
-                                HorizontalDivider(color = CardBorder.copy(alpha = 0.6f))
                                 SettingSwitchRow(
                                     label = "Haptic feedback",
                                     helper = "Vibrate on camera switch and hold-to-brake",
@@ -1231,18 +1248,9 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
 }
 
 @Composable
-private fun SettingsSectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(SubCardSurface.copy(alpha = 0.70f))
-            .border(1.dp, CardBorder, shape)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(title, color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.9.sp)
         content()
     }
 }
