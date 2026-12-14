@@ -13,7 +13,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -77,13 +79,15 @@ internal fun HelmMapCanvas(
     state: HelmState,
     interactive: Boolean,
     modifier: Modifier = Modifier,
+    onMapReady: ((MapLibreMap) -> Unit)? = null,
+    onViewportChanged: ((Double, Double, Double) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val styleBuilder = remember(state.prefs.mapLayer, state.prefs.customMapStyleUrl) {
         buildMapStyle(state.prefs.mapLayer, state.prefs.customMapStyleUrl)
     }
     if (styleBuilder == null) {
-        OfflineMapGrid(modifier, label = "Set Custom HTTPS Style URL")
+        RadarPlaceholder(modifier, hint = "Set Custom HTTPS URL")
         return
     }
 
@@ -102,7 +106,17 @@ internal fun HelmMapCanvas(
                     isLogoEnabled = interactive
                     isAttributionEnabled = interactive
                 }
+                if (interactive && onViewportChanged != null) {
+                    ready.addOnCameraIdleListener {
+                        val pos = ready.cameraPosition
+                        val t = pos.target
+                        if (t != null && pos.zoom >= 3.5) {
+                            onViewportChanged(t.latitude, t.longitude, pos.zoom)
+                        }
+                    }
+                }
                 map = ready
+                onMapReady?.invoke(ready)
             }
         }
     }
@@ -159,57 +173,92 @@ internal fun HelmMapCanvas(
                 )
             )
             val loc = state.location
-            val target = if (loc != null) LatLng(loc.latitude, loc.longitude) else LatLng(0.0, 0.0)
-            val zoom = if (loc != null) 18.5 else 1.5
-            ready.moveCamera(CameraUpdateFactory.newLatLngZoom(target, zoom))
+            val savedLat = state.prefs.mapLat
+            val savedLon = state.prefs.mapLon
+            when {
+                loc != null -> {
+                    style.getSourceAs<GeoJsonSource>(VEHICLE_SOURCE_ID)
+                        ?.setGeoJson(Point.fromLngLat(loc.longitude, loc.latitude))
+                    ready.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), state.prefs.mapZoom.coerceAtLeast(17.5)))
+                }
+                savedLat != null && savedLon != null -> {
+                    ready.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(savedLat, savedLon), state.prefs.mapZoom))
+                }
+                else -> {
+                    ready.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(13.75, 100.50), 11.0))
+                }
+            }
         }
     }
 
-    LaunchedEffect(map, state.location?.latitude, state.location?.longitude) {
+    // Keep preview synced to saved viewport or live GNSS updates
+    LaunchedEffect(map, state.location?.latitude, state.location?.longitude, state.prefs.mapLat, state.prefs.mapLon, state.prefs.mapZoom) {
         val ready = map ?: return@LaunchedEffect
-        val loc = state.location ?: return@LaunchedEffect
-        ready.style?.getSourceAs<GeoJsonSource>(VEHICLE_SOURCE_ID)
-            ?.setGeoJson(Point.fromLngLat(loc.longitude, loc.latitude))
-        ready.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), 18.5), 400)
+        val loc = state.location
+        if (loc != null) {
+            ready.style?.getSourceAs<GeoJsonSource>(VEHICLE_SOURCE_ID)
+                ?.setGeoJson(Point.fromLngLat(loc.longitude, loc.latitude))
+            ready.animateCamera(
+                CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), state.prefs.mapZoom.coerceAtLeast(17.5)),
+                350,
+            )
+        } else if (!interactive && state.prefs.mapLat != null && state.prefs.mapLon != null) {
+            ready.moveCamera(
+                CameraUpdateFactory.newLatLngZoom(LatLng(state.prefs.mapLat, state.prefs.mapLon), state.prefs.mapZoom)
+            )
+        }
     }
 
     Box(modifier) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (failed) {
-            OfflineMapGrid(Modifier.fillMaxSize(), label = "Map offline")
+            RadarPlaceholder(Modifier.fillMaxSize(), hint = "Map offline")
         }
     }
 }
 
 @Composable
-private fun OfflineMapGrid(modifier: Modifier = Modifier, label: String? = null) {
-    Box(modifier.background(Color(0xFF162734)), contentAlignment = Alignment.Center) {
+private fun RadarPlaceholder(modifier: Modifier = Modifier, hint: String? = null) {
+    Box(modifier.background(Color(0xFF0E1B26)), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            for (step in -5..5) {
-                drawLine(Color(0x22FFFFFF), Offset(0f, cy + step * 28f), Offset(size.width, cy + step * 28f))
-                drawLine(Color(0x22FFFFFF), Offset(cx + step * 28f, 0f), Offset(cx + step * 28f, size.height))
-            }
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val r = size.minDimension / 2f
+            drawCircle(Color(0x285EE3BA), radius = r * 0.78f, center = c, style = Stroke(1.5f))
+            drawCircle(Color(0x225EE3BA), radius = r * 0.48f, center = c, style = Stroke(1.5f))
+            drawLine(Color(0x22FFFFFF), Offset(c.x, 12f), Offset(c.x, size.height - 12f), strokeWidth = 1.2f)
+            drawLine(Color(0x22FFFFFF), Offset(12f, c.y), Offset(size.width - 12f, c.y), strokeWidth = 1.2f)
+            drawCircle(Color(0x335EE3BA), radius = 14f, center = c)
+            drawCircle(Color(0xFF5EE3BA), radius = 5f, center = c)
         }
-        if (label != null) {
-            Text(label, color = Color(0xFFA6B9C7), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        if (hint != null) {
+            Text(
+                hint,
+                color = Color(0xFFA6B9C7),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 24.dp),
+            )
         }
     }
 }
 
 @Composable
 internal fun CircularMapPreview(state: HelmState, onOpenExpanded: () -> Unit) {
+    val hasLocalArea = state.location != null || state.prefs.hasSavedMapCenter
     Box(
         Modifier
             .size(214.dp)
             .clip(CircleShape)
-            .background(Color(0xFF162734))
+            .background(Color(0xFF0E1B26))
             .border(2.dp, Color.White.copy(alpha = 0.42f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        HelmMapCanvas(state = state, interactive = false, modifier = Modifier.fillMaxSize())
-        // Tap interceptor over non-interactive preview to open expanded map
+        if (hasLocalArea) {
+            HelmMapCanvas(state = state, interactive = false, modifier = Modifier.fillMaxSize())
+        } else {
+            RadarPlaceholder(Modifier.fillMaxSize(), hint = "Tap to set map")
+        }
+        // Tap interceptor over preview to open expanded interactive map
         Box(Modifier.fillMaxSize().clickable(onClick = onOpenExpanded))
         val badge = when {
             state.location != null -> state.location.badgeText
@@ -219,7 +268,7 @@ internal fun CircularMapPreview(state: HelmState, onOpenExpanded: () -> Unit) {
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 12.dp)
+                .padding(bottom = 14.dp)
                 .background(Color(0xCC0A141D), RoundedCornerShape(10.dp))
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
@@ -240,23 +289,41 @@ internal fun CircularMapPreview(state: HelmState, onOpenExpanded: () -> Unit) {
 
 @Composable
 internal fun ExpandedMapModal(state: HelmState, viewModel: HelmViewModel) {
+    var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
+    val glassAlpha = (state.prefs.glassOpacity + 0.14f).coerceIn(0.42f, 0.94f)
+    val glassBg = Brush.verticalGradient(
+        listOf(
+            Color(0xFF1A2D3B).copy(alpha = glassAlpha),
+            Color(0xFF0A141C).copy(alpha = (glassAlpha + 0.04f).coerceAtMost(0.96f)),
+        )
+    )
+    val glassBorder = Brush.verticalGradient(
+        listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))
+    )
+
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0xA6000000))
+            .background(Color(0xA6040A0F))
             .clickable { viewModel.toggleMapExpanded() },
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
-                .fillMaxWidth(0.76f)
-                .fillMaxHeight(0.80f)
+                .fillMaxWidth(0.78f)
+                .fillMaxHeight(0.82f)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF101D28))
-                .border(1.4.dp, Color(0xFF283A48), RoundedCornerShape(22.dp))
+                .background(Color(0xFF0D1822))
+                .border(1.4.dp, glassBorder, RoundedCornerShape(22.dp))
                 .clickable(enabled = false) {}
         ) {
-            HelmMapCanvas(state = state, interactive = true, modifier = Modifier.fillMaxSize())
+            HelmMapCanvas(
+                state = state,
+                interactive = true,
+                modifier = Modifier.fillMaxSize(),
+                onMapReady = { mapRef = it },
+                onViewportChanged = { lat, lon, zoom -> viewModel.saveMapViewport(lat, lon, zoom) },
+            )
 
             // Layer switcher pills (top-left)
             Row(
@@ -264,8 +331,8 @@ internal fun ExpandedMapModal(state: HelmState, viewModel: HelmViewModel) {
                     .align(Alignment.TopStart)
                     .padding(16.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xD90D171F))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                    .background(glassBg)
+                    .border(1.dp, glassBorder, RoundedCornerShape(14.dp))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -300,28 +367,73 @@ internal fun ExpandedMapModal(state: HelmState, viewModel: HelmViewModel) {
                     .padding(16.dp)
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color(0xD90D171F))
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                    .background(glassBg)
+                    .border(1.dp, glassBorder, CircleShape)
                     .clickable { viewModel.toggleMapExpanded() },
                 contentAlignment = Alignment.Center,
             ) {
                 Text("✕", color = Color(0xFFF2F6F9), fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
 
-            // Live GNSS coordinates pill (bottom-right so it never overlaps MapLibre attribution)
+            // Zoom + / - and Recenter controls (center-right)
+            Column(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("+" to 1.5, "−" to -1.5).forEach { (sym, delta) ->
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(glassBg)
+                            .border(1.dp, glassBorder, CircleShape)
+                            .clickable {
+                                val m = mapRef ?: return@clickable
+                                val nextZoom = (m.cameraPosition.zoom + delta).coerceIn(3.0, 20.0)
+                                m.animateCamera(CameraUpdateFactory.zoomTo(nextZoom), 250)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(sym, color = Color(0xFFF2F6F9), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(glassBg)
+                        .border(1.dp, glassBorder, CircleShape)
+                        .clickable {
+                            val m = mapRef ?: return@clickable
+                            val loc = state.location
+                            if (loc != null) {
+                                m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), 18.5), 350)
+                            } else {
+                                m.animateCamera(CameraUpdateFactory.zoomTo(17.5), 350)
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("◎", color = Color(0xFF5EE3BA), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // Live GNSS status pill (bottom-right, clear of MapLibre logo)
             val loc = state.location
             val gnssSummary = when {
-                loc != null -> "${loc.badgeText} · ${String.format(Locale.US, "%.6f, %.6f", loc.latitude, loc.longitude)} · ${state.gnssSatellites} used / ${state.gnssSatsInView} in view"
-                state.gnssSatsInView > 0 -> "${state.gnssLabel} · ${state.gnssSatsInView} sats in view"
-                else -> "${state.gnssLabel} · 0 sats"
+                loc != null -> "${loc.badgeText} · ${String.format(Locale.US, "%.6f, %.6f", loc.latitude, loc.longitude)} · ${state.gnssSatellites} used"
+                state.gnssSatsInView > 0 -> "${state.gnssLabel} · ${state.gnssSatsInView} sats in view · Pan & zoom to set site"
+                else -> "${state.gnssLabel} · Pan & zoom to set site"
             }
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
                     .padding(16.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xD90D171F))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                    .background(glassBg)
+                    .border(1.dp, glassBorder, RoundedCornerShape(12.dp))
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
                 Text(

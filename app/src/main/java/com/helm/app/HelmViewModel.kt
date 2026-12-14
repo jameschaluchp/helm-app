@@ -99,6 +99,11 @@ class HelmViewModel : ViewModel() {
             locationJob = viewModelScope.launch {
                 teleop.pollLocationLoop(cfg.baseUrl, bearerToken) { loc ->
                     mutable.update { it.copy(location = loc) }
+                    if (loc != null) {
+                        updateHudPrefs { p ->
+                            p.copy(mapLat = loc.latitude, mapLon = loc.longitude, mapZoom = p.mapZoom.coerceAtLeast(17.5))
+                        }
+                    }
                 }
             }
         }
@@ -191,6 +196,16 @@ class HelmViewModel : ViewModel() {
         }
     }
 
+    fun saveMapViewport(lat: Double, lon: Double, zoom: Double) {
+        updateHudPrefs { p ->
+            p.copy(
+                mapLat = lat.coerceIn(-85.0, 85.0),
+                mapLon = lon.coerceIn(-180.0, 180.0),
+                mapZoom = zoom.coerceIn(2.0, 20.0),
+            )
+        }
+    }
+
     fun swapCameras() = mutable.update { it.copy(rearMain = !it.rearMain) }
     fun selectMainCamera(rear: Boolean) = mutable.update { it.copy(rearMain = rear) }
     fun setDiagnosticsFloating(open: Boolean) = mutable.update { it.copy(diagnosticsFloating = open, settingsOpen = if (open) false else it.settingsOpen) }
@@ -260,6 +275,9 @@ class HelmViewModel : ViewModel() {
             haptics = sp.getBoolean("haptics", true),
             mapLayer = MapLayer.fromKey(sp.getString("map_layer", MapLayer.Street.key)),
             customMapStyleUrl = sp.getString("custom_map_style", "") ?: "",
+            mapLat = if (sp.contains("map_lat")) sp.getString("map_lat", null)?.toDoubleOrNull() else null,
+            mapLon = if (sp.contains("map_lon")) sp.getString("map_lon", null)?.toDoubleOrNull() else null,
+            mapZoom = sp.getFloat("map_zoom", 17.5f).toDouble().coerceIn(2.0, 20.0),
             overlays = overlays,
         )
     }
@@ -274,6 +292,11 @@ class HelmViewModel : ViewModel() {
             .putBoolean("haptics", p.haptics)
             .putString("map_layer", p.mapLayer.key)
             .putString("custom_map_style", p.customMapStyleUrl)
+            .putFloat("map_zoom", p.mapZoom.toFloat())
+        if (p.mapLat != null && p.mapLon != null) {
+            ed.putString("map_lat", p.mapLat.toString())
+            ed.putString("map_lon", p.mapLon.toString())
+        }
         p.overlays.forEach { (id, item) ->
             ed.putFloat("ov_${id.key}_x", item.offsetX)
             ed.putFloat("ov_${id.key}_y", item.offsetY)

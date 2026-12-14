@@ -426,7 +426,6 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
             FloatingDiagnosticsCard(
                 state = state,
                 glassOpacity = opacity,
-                onGlassChange = { v -> viewModel.updateHudPrefs { it.copy(glassOpacity = v) } },
                 onClose = { viewModel.setDiagnosticsFloating(false) },
             )
         }
@@ -447,11 +446,19 @@ private fun DrivingHud(state: HelmState, viewModel: HelmViewModel) {
 private fun LayoutEditorBar(state: HelmState, viewModel: HelmViewModel, modifier: Modifier = Modifier) {
     val selected = state.selectedOverlay
     val item = state.prefs.item(selected)
+    val barAlpha = (state.prefs.glassOpacity + 0.16f).coerceIn(0.45f, 0.96f)
     Column(
         modifier
             .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xF20D171F))
-            .border(1.2.dp, Mint, RoundedCornerShape(18.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF172936).copy(alpha = barAlpha),
+                        Color(0xFF0A141C).copy(alpha = (barAlpha + 0.04f).coerceAtMost(0.98f)),
+                    )
+                )
+            )
+            .border(1.2.dp, Mint.copy(alpha = 0.75f), RoundedCornerShape(18.dp))
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -709,7 +716,7 @@ private fun DiagnosticsContent(state: HelmState) {
             Modifier
                 .fillMaxWidth()
                 .clip(cardShape)
-                .background(SubCardSurface.copy(alpha = 0.88f))
+                .background(SubCardSurface.copy(alpha = 0.70f))
                 .border(1.dp, CardBorder, cardShape)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -812,7 +819,6 @@ private fun StatusBadge(text: String, ok: Boolean, accent: Color = if (ok) Mint 
 private fun FloatingDiagnosticsCard(
     state: HelmState,
     glassOpacity: Float,
-    onGlassChange: (Float) -> Unit,
     onClose: () -> Unit,
 ) {
     var compact by remember { mutableStateOf(false) }
@@ -821,29 +827,29 @@ private fun FloatingDiagnosticsCard(
     val density = LocalDensity.current.density
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val cardW = if (compact) 460.dp else 480.dp
+        val cardW = if (compact) 460.dp else 490.dp
         val maxX = ((maxWidth - cardW - 12.dp).value * density).coerceAtLeast(24f)
-        val maxY = ((maxHeight - (if (compact) 84.dp else 420.dp)).value * density).coerceAtLeast(24f)
+        val maxY = ((maxHeight - (if (compact) 84.dp else 460.dp)).value * density).coerceAtLeast(24f)
         val shape = RoundedCornerShape(20.dp)
-        val alpha = (glassOpacity + 0.14f).coerceIn(0.32f, 0.96f)
+        val alpha = (glassOpacity + 0.14f).coerceIn(0.38f, 0.96f)
 
         Column(
             Modifier
                 .offset { IntOffset(offsetX.coerceIn(12f, maxX).roundToInt(), offsetY.coerceIn(12f, maxY).roundToInt()) }
                 .width(cardW)
-                .heightIn(max = 560.dp)
+                .heightIn(max = 620.dp)
                 .clip(shape)
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0xFF142430).copy(alpha = alpha),
+                            Color(0xFF172936).copy(alpha = alpha),
                             Color(0xFF0A141C).copy(alpha = (alpha + 0.04f).coerceAtMost(0.98f)),
                         )
                     )
                 )
                 .border(
-                    1.4.dp,
-                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), CardBorder)),
+                    1.3.dp,
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))),
                     shape,
                 )
                 .pointerInput(maxX, maxY) {
@@ -868,7 +874,7 @@ private fun FloatingDiagnosticsCard(
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(SubCardSurface)
+                        .background(SubCardSurface.copy(alpha = 0.85f))
                         .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
                         .clickable { compact = !compact }
                         .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -879,7 +885,8 @@ private fun FloatingDiagnosticsCard(
                     Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(SubCardSurface)
+                        .background(SubCardSurface.copy(alpha = 0.85f))
+                        .border(1.dp, CardBorder, CircleShape)
                         .clickable(onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -900,23 +907,6 @@ private fun FloatingDiagnosticsCard(
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     DiagnosticsContent(state)
                 }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF0A141C).copy(alpha = 0.65f))
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text("Opacity ${(glassOpacity * 100).roundToInt()}%", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                    Slider(
-                        value = glassOpacity,
-                        onValueChange = onGlassChange,
-                        valueRange = 0.25f..0.95f,
-                        modifier = Modifier.weight(1f).height(26.dp),
-                    )
-                }
             }
         }
     }
@@ -936,7 +926,7 @@ private fun CameraDiagCard(title: String, feed: FeedStatus, modifier: Modifier =
     Column(
         modifier
             .clip(shape)
-            .background(SubCardSurface.copy(alpha = 0.88f))
+            .background(SubCardSurface.copy(alpha = 0.70f))
             .border(1.dp, CardBorder, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -968,7 +958,7 @@ private fun DiagSectionCard(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(SubCardSurface.copy(alpha = 0.88f))
+            .background(SubCardSurface.copy(alpha = 0.70f))
             .border(1.dp, CardBorder, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1007,8 +997,10 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
     var token by remember { mutableStateOf(viewModel.bearerToken) }
     var showToken by remember { mutableStateOf(false) }
 
+    val panelAlpha = (state.prefs.glassOpacity + 0.14f).coerceIn(0.45f, 0.96f)
+
     Box(
-        Modifier.fillMaxSize().background(Color(0xAD040A0F)).clickable { viewModel.setSettingsOpen(false) },
+        Modifier.fillMaxSize().background(Color(0x99040A0F)).clickable { viewModel.setSettingsOpen(false) },
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -1016,8 +1008,15 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                 .width(820.dp)
                 .fillMaxHeight(0.84f)
                 .clip(RoundedCornerShape(24.dp))
-                .background(PanelSurface)
-                .border(1.4.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.25f), CardBorder)), RoundedCornerShape(24.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF172936).copy(alpha = panelAlpha),
+                            Color(0xFF0A141C).copy(alpha = (panelAlpha + 0.04f).coerceAtMost(0.98f)),
+                        )
+                    )
+                )
+                .border(1.3.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))), RoundedCornerShape(24.dp))
                 .clickable(enabled = false) {},
         ) {
             // Left navigation rail
@@ -1025,7 +1024,7 @@ private fun SettingsSheet(state: HelmState, viewModel: HelmViewModel) {
                 Modifier
                     .width(210.dp)
                     .fillMaxHeight()
-                    .background(Color(0xFF0B151E))
+                    .background(Color(0xFF09121A).copy(alpha = (panelAlpha * 0.85f).coerceIn(0.35f, 0.92f)))
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1338,7 +1337,7 @@ private fun SettingsSectionCard(title: String, content: @Composable ColumnScope.
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(SubCardSurface.copy(alpha = 0.85f))
+            .background(SubCardSurface.copy(alpha = 0.70f))
             .border(1.dp, CardBorder, shape)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),

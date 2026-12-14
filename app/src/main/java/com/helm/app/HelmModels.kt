@@ -49,8 +49,12 @@ data class HudPreferences(
     val haptics: Boolean = true,
     val mapLayer: MapLayer = MapLayer.Street,
     val customMapStyleUrl: String = "",
+    val mapLat: Double? = null,
+    val mapLon: Double? = null,
+    val mapZoom: Double = 17.5,
     val overlays: Map<OverlayId, OverlayItemConfig> = OverlayId.entries.associateWith { OverlayItemConfig() },
 ) {
+    val hasSavedMapCenter: Boolean get() = mapLat != null && mapLon != null
     fun item(id: OverlayId): OverlayItemConfig = overlays[id] ?: OverlayItemConfig()
 }
 
